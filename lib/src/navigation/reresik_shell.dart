@@ -1,21 +1,19 @@
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
 enum _Section {
-  home('Beranda', Icons.home_outlined, Icons.home),
-  map('Peta', Icons.map_outlined, Icons.map),
-  report('Lapor', Icons.add_a_photo_outlined, Icons.add_a_photo),
-  activities(
-    'Aksi Saya',
-    Icons.volunteer_activism_outlined,
-    Icons.volunteer_activism,
-  ),
-  profile('Profil', Icons.person_outline, Icons.person);
+  home('Beranda', Icons.home_outlined),
+  map('Peta', Icons.map_outlined),
+  report('Lapor', Icons.add_a_photo_outlined),
+  activities('Aksi Saya', Icons.volunteer_activism_outlined),
+  profile('Profil', Icons.person_outline);
 
-  const _Section(this.title, this.icon, this.selectedIcon);
+  const _Section(this.title, this.icon);
 
   final String title;
   final IconData icon;
-  final IconData selectedIcon;
 }
 
 class ReresikShell extends StatefulWidget {
@@ -29,22 +27,6 @@ class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
 
   void _select(_Section section) => setState(() => _section = section);
-
-  Widget _destinationIcon(_Section section, {bool selected = false}) {
-    final icon = selected ? section.selectedIcon : section.icon;
-    if (section != _Section.report) return Icon(icon);
-
-    return DecoratedBox(
-      decoration: const ShapeDecoration(
-        color: Color(0xFFFFD86B),
-        shape: StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Icon(icon, color: const Color(0xFF3B2D00)),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,17 +60,162 @@ class _ReresikShellState extends State<ReresikShell> {
           },
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _section.index,
-        onDestinationSelected: (index) => _select(_Section.values[index]),
-        destinations: [
-          for (final section in _Section.values)
-            NavigationDestination(
-              icon: _destinationIcon(section),
-              selectedIcon: _destinationIcon(section, selected: true),
-              label: section.title,
-            ),
-        ],
+      bottomNavigationBar: _ReresikNavigationBar(
+        selected: _section,
+        onSelected: _select,
+      ),
+    );
+  }
+}
+
+class _ReresikNavigationBar extends StatelessWidget {
+  const _ReresikNavigationBar({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  static const double _iconTop = 10;
+  static const double _iconHeight = 32;
+
+  final _Section selected;
+  final ValueChanged<_Section> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Material(
+      key: const ValueKey('reresik-navigation-bar'),
+      color: colors.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 80,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slotWidth = constraints.maxWidth / _Section.values.length;
+
+              return Stack(
+                children: [
+                  AnimatedPositionedDirectional(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    start: slotWidth * selected.index,
+                    top: _iconTop,
+                    width: slotWidth,
+                    child: Center(
+                      child: DecoratedBox(
+                        key: const ValueKey('navigation-selection-indicator'),
+                        decoration: ShapeDecoration(
+                          color: colors.secondaryContainer,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: SizedBox(
+                          width: math.min(64, slotWidth * .94),
+                          height: _iconHeight,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Semantics(
+                      role: SemanticsRole.tabBar,
+                      explicitChildNodes: true,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final section in _Section.values)
+                            Expanded(
+                              child: _NavigationTab(
+                                section: section,
+                                selected: section == selected,
+                                onTap: () => onSelected(section),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavigationTab extends StatelessWidget {
+  const _NavigationTab({
+    required this.section,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _Section section;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isReport = section == _Section.report;
+    final icon = Icon(
+      section.icon,
+      color: isReport ? const Color(0xFF3B2D00) : theme.colorScheme.onSurface,
+    );
+
+    return Semantics(
+      role: SemanticsRole.tab,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            2,
+            _ReresikNavigationBar._iconTop,
+            2,
+            0,
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: _ReresikNavigationBar._iconHeight,
+                child: Center(
+                  child: isReport
+                      ? DecoratedBox(
+                          decoration: const ShapeDecoration(
+                            color: Color(0xFFFFD86B),
+                            shape: StadiumBorder(),
+                          ),
+                          child: SizedBox(
+                            width: 48,
+                            height: double.infinity,
+                            child: icon,
+                          ),
+                        )
+                      : icon,
+                ),
+              ),
+              const SizedBox(height: 4),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: Text(
+                  section.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
