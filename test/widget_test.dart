@@ -1,30 +1,38 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:reresik/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Navigasi bawah membuka kelima halaman Reresik', (tester) async {
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    final bar = find.byType(NavigationBar);
+    const titles = ['Beranda', 'Peta', 'Lapor', 'Aksi Saya', 'Profil'];
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(tester.widget<NavigationBar>(bar).selectedIndex, 0);
+    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    for (final index in [1, 2, 3, 4, 0]) {
+      final title = titles[index];
+      await tester.tap(find.descendant(of: bar, matching: find.text(title)));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, index);
+      expect(find.widgetWithText(AppBar, title), findsOneWidget);
+    }
+  });
+
+  testWidgets('Tombol Lapor dari Beranda memilih menu Lapor', (tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    await tester.tap(find.text('Buat laporan'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      2,
+    );
+    expect(find.text('Buat laporan'), findsNothing);
   });
 }

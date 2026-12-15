@@ -1,17 +1,22 @@
-# reresik
+# Reresik
 
-A new Flutter project.
+Aplikasi Flutter untuk pelaporan sampah liar dan aksi pembersihan komunitas.
+Versi saat ini memuat kerangka navigasi Beranda, Peta, Lapor, Aksi Saya, dan
+Profil. Firebase, kamera, GPS, dan alur aksi belum terpasang.
 
-## Getting Started
+## Jalankan lokal
 
-This project is a starting point for a Flutter application.
+Gunakan Flutter dengan Dart 3.14 atau lebih baru yang memenuhi batas SDK di
+`pubspec.yaml`. Untuk Android, siapkan Android SDK dan emulator atau perangkat.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Cek perubahan
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter analyze
+flutter test
+```
