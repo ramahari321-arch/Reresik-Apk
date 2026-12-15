@@ -1,12 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/main.dart';
+import 'package:reresik/src/auth/auth_service.dart';
+
+import 'support/fake_auth_service.dart';
+
+Future<void> _openApp(WidgetTester tester) async {
+  final auth = FakeAuthService(
+    const ReresikUser(uid: 'member', email: 'user@example.test'),
+  );
+  addTearDown(auth.dispose);
+  await tester.pumpWidget(MyApp(auth: auth));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   const indicator = ValueKey('navigation-selection-indicator');
 
   testWidgets('Navigasi bawah membuka kelima halaman Reresik', (tester) async {
-    await tester.pumpWidget(const MyApp());
+    await _openApp(tester);
 
     final bar = find.byKey(const ValueKey('reresik-navigation-bar'));
     const titles = ['Beranda', 'Peta', 'Lapor', 'Aksi Saya', 'Profil'];
@@ -23,7 +35,7 @@ void main() {
   });
 
   testWidgets('Tombol Lapor dari Beranda memilih menu Lapor', (tester) async {
-    await tester.pumpWidget(const MyApp());
+    await _openApp(tester);
 
     await tester.tap(find.text('Buat laporan'));
     await tester.pumpAndSettle();
@@ -39,7 +51,7 @@ void main() {
   testWidgets('Indikator bergeser sementara ikon dan label tetap', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await _openApp(tester);
 
     final marker = find.byKey(indicator);
     final homeIcon = find.byIcon(Icons.home_outlined);
@@ -79,7 +91,7 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(const MyApp());
+    await _openApp(tester);
 
     await tester.tap(find.text('Profil'));
     await tester.pump();

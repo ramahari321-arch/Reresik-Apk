@@ -17,7 +17,9 @@ enum _Section {
 }
 
 class ReresikShell extends StatefulWidget {
-  const ReresikShell({super.key});
+  const ReresikShell({super.key, required this.profile});
+
+  final Widget profile;
 
   @override
   State<ReresikShell> createState() => _ReresikShellState();
@@ -56,7 +58,7 @@ class _ReresikShellState extends State<ReresikShell> {
             _Section.map => [const Text('Peta titik sampah belum tersedia.')],
             _Section.report => [const Text('Form laporan belum tersedia.')],
             _Section.activities => [const Text('Riwayat aksi belum tersedia.')],
-            _Section.profile => [const Text('Pengaturan akun belum tersedia.')],
+            _Section.profile => [widget.profile],
           },
         ),
       ),
