@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
+import 'report_location_map.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
@@ -32,13 +34,18 @@ class _ReportScreenState extends State<ReportScreen>
   ValueNotifier<bool>? _cancelCameraOpen;
   bool _cameraBusy = false;
   ReportPhoto? _photo;
-  ReportLocation? _location;
+  ReportLocation? _gpsFix;
+  LatLng? _candidate;
+  double _offsetFromGps = 0;
+  bool _editingLocation = false;
+  bool _confirmedLocation = false;
   bool _locating = false;
   WasteCategory? _category;
   WasteVolume? _volume;
   bool _validate = false;
   String? _cameraError;
   String? _locationError;
+  String? _correctionWarning;
   ReportDraft? _review;
   String? _reportId;
   bool _submitUncertain = false;
@@ -163,13 +170,19 @@ class _ReportScreenState extends State<ReportScreen>
   Future<void> _locate() async {
     if (_locating) return;
     setState(() {
+      _clearLocation();
       _locating = true;
-      _locationError = null;
     });
     try {
       final location = await widget.services!.locator.locate();
       if (!mounted) return;
-      setState(() => _location = location);
+      if (!location.isValid) {
+        throw const ReportFailure('Koordinat lokasi tidak valid. Coba lagi.');
+      }
+      setState(() {
+        _gpsFix = location;
+        _candidate = LatLng(location.latitude, location.longitude);
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -178,6 +191,45 @@ class _ReportScreenState extends State<ReportScreen>
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+  }
+
+  void _clearLocation() {
+    _gpsFix = null;
+    _candidate = null;
+    _offsetFromGps = 0;
+    _confirmedLocation = false;
+    _editingLocation = false;
+    _locationError = null;
+    _correctionWarning = null;
+  }
+
+  void _moveCandidate(LatLng point) {
+    final gps = _gpsFix;
+    if (!_editingLocation || gps == null) return;
+    if (!isReportPointPlottable(point)) {
+      setState(
+        () => _correctionWarning = 'Titik tidak dapat ditampilkan di peta.',
+      );
+      return;
+    }
+    final anchor = LatLng(gps.latitude, gps.longitude);
+    final distance = reportCorrectionDistance(anchor, point);
+    setState(() {
+      if (distance.isFinite && distance <= reportCorrectionLimit) {
+        _candidate = point;
+        _offsetFromGps = distance;
+        _correctionWarning = null;
+      } else {
+        _correctionWarning = 'Titik harus dalam 100 m dari lokasi GPS.';
+      }
+    });
+  }
+
+  ReportLocation? get _candidateLocation {
+    final gps = _gpsFix;
+    final point = _candidate;
+    if (gps == null || point == null) return null;
+    return ReportLocation(point.latitude, point.longitude, gps.accuracy);
   }
 
   String _message(Object error, String fallback) =>
@@ -195,7 +247,7 @@ class _ReportScreenState extends State<ReportScreen>
 
   void _reviewReport() {
     final photo = _photo;
-    final location = _location;
+    final location = _confirmedLocation ? _candidateLocation : null;
     final category = _category;
     final volume = _volume;
     if (photo == null ||
@@ -251,41 +303,15 @@ class _ReportScreenState extends State<ReportScreen>
   void _clearDraft() {
     _review = null;
     _photo = null;
-    _location = null;
+    _clearLocation();
     _category = null;
     _volume = null;
     _description.clear();
     _validate = false;
     _cameraError = null;
-    _locationError = null;
     _reportId = null;
     _submitUncertain = false;
     _submitError = null;
-  }
-
-  Future<void> _leaveUncertainReport() async {
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tinggalkan laporan?'),
-        content: const Text(
-          'Laporan mungkin sudah tersimpan. Membuang draf tidak membatalkan pengiriman. '
-          'Mengirim laporan baru untuk kejadian yang sama bisa membuat duplikat. '
-          'Coba kirim lagi dari draf ini untuk memastikan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Kembali'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Buang draf'),
-          ),
-        ],
-      ),
-    );
-    if (mounted && discard == true) setState(_clearDraft);
   }
 
   @override
@@ -338,7 +364,6 @@ class _ReportScreenState extends State<ReportScreen>
   List<Widget> _buildForm() {
     final camera = _camera;
     final photo = _photo;
-    final location = _location;
     return [
       Text('Foto sampah', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -379,18 +404,7 @@ class _ReportScreenState extends State<ReportScreen>
       if (_cameraError case final error?) _errorText(error),
       if (_validate && photo == null) _errorText('Ambil foto sampah.'),
       const SizedBox(height: 16),
-      Text('Lokasi sampah', style: Theme.of(context).textTheme.titleMedium),
-      if (location != null) _coordinates(location),
-      OutlinedButton(
-        onPressed: _locating || _cameraBusy || camera != null ? null : _locate,
-        child: Text(
-          location == null ? 'Ambil lokasi GPS' : 'Ambil ulang lokasi GPS',
-        ),
-      ),
-      if (_locating)
-        const LinearProgressIndicator(semanticsLabel: 'Mengambil lokasi'),
-      if (_locationError case final error?) _errorText(error),
-      if (_validate && location == null) _errorText('Ambil lokasi GPS sampah.'),
+      ..._buildLocation(camera),
       const SizedBox(height: 16),
       DropdownButtonFormField<WasteCategory>(
         initialValue: _category,
@@ -440,7 +454,7 @@ class _ReportScreenState extends State<ReportScreen>
       const SizedBox(height: 16),
       if (_validate &&
           (photo == null ||
-              location == null ||
+              !_confirmedLocation ||
               _category == null ||
               _volume == null ||
               _descriptionError != null))
@@ -454,11 +468,128 @@ class _ReportScreenState extends State<ReportScreen>
     ];
   }
 
+  List<Widget> _buildLocation(ReportCameraSession? camera) {
+    final gps = _gpsFix;
+    final point = _candidate;
+    final location = _candidateLocation;
+    final busy = _locating || _cameraBusy || camera != null;
+    final anchor = gps == null ? null : LatLng(gps.latitude, gps.longitude);
+    final plottable = anchor != null && isReportPointPlottable(anchor);
+    return [
+      Text('Lokasi sampah', style: Theme.of(context).textTheme.titleMedium),
+      OutlinedButton(
+        onPressed: busy ? null : _locate,
+        child: Text(
+          gps == null ? 'Ambil lokasi GPS' : 'Ambil ulang lokasi GPS',
+        ),
+      ),
+      if (_locating)
+        const LinearProgressIndicator(semanticsLabel: 'Mengambil lokasi'),
+      if (_locationError case final error?) _errorText(error),
+      if (location != null && point != null) ...[
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _confirmedLocation
+                ? 'Lokasi dikonfirmasi'
+                : 'Lokasi belum dikonfirmasi',
+          ),
+        ),
+        _coordinates(location),
+        const SizedBox(height: 8),
+        if (plottable) ...[
+          const Text('Peta lokal tanpa peta dasar · batas penyesuaian 100 m'),
+          const SizedBox(height: 4),
+          ReportLocationMap(
+            anchor: anchor,
+            point: point,
+            onMove: _editingLocation && !busy ? _moveCandidate : null,
+          ),
+        ] else
+          const Text(
+            'Lokasi ini tidak dapat ditampilkan di peta. Gunakan koordinat GPS asli.',
+          ),
+        if (_correctionWarning case final warning?) _errorText(warning),
+        if (_editingLocation) ...[
+          const SizedBox(height: 8),
+          const Text('Seret pin atau geser titik 5 m dengan tombol arah.'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (direction, bearing) in const [
+                ('utara', 0),
+                ('timur', 90),
+                ('selatan', 180),
+                ('barat', -90),
+              ])
+                OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () => _moveCandidate(
+                          offsetReportPoint(point, 5, bearing),
+                        ),
+                  child: Text('Geser ke $direction 5 m'),
+                ),
+            ],
+          ),
+        ],
+        Wrap(
+          spacing: 8,
+          children: [
+            if (!_confirmedLocation)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        _confirmedLocation = true;
+                        _editingLocation = false;
+                        _correctionWarning = null;
+                      }),
+                child: const Text('Gunakan lokasi'),
+              ),
+            if (plottable && !_editingLocation)
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        _editingLocation = true;
+                        _confirmedLocation = false;
+                      }),
+                child: const Text('Sesuaikan titik'),
+              ),
+            if (_editingLocation)
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        _candidate = anchor;
+                        _offsetFromGps = 0;
+                        _correctionWarning = null;
+                      }),
+                child: const Text('Kembalikan ke GPS'),
+              ),
+          ],
+        ),
+      ],
+      if (_validate && !_confirmedLocation && !_locating)
+        _errorText(
+          gps == null
+              ? 'Ambil lokasi GPS sampah.'
+              : 'Konfirmasi lokasi dengan Gunakan lokasi.',
+        ),
+    ];
+  }
+
   List<Widget> _buildReview(ReportDraft draft) => [
     Text('Tinjau laporan', style: Theme.of(context).textTheme.titleLarge),
     const Text('Periksa foto, koordinat, dan rincian sebelum mengirim.'),
     const SizedBox(height: 12),
     _photoPreview(draft.photo),
+    Text(
+      'Sumber lokasi: ${_offsetFromGps == 0 ? 'GPS asli' : 'Titik disesuaikan'}',
+    ),
+    if (_offsetFromGps > 0)
+      Text('Jarak dari GPS: ${_offsetFromGps.toStringAsFixed(1)} m'),
     _coordinates(draft.location),
     const SizedBox(height: 12),
     Text('Kategori: ${draft.category.label}'),
@@ -485,11 +616,6 @@ class _ReportScreenState extends State<ReportScreen>
             }),
             child: const Text('Ubah laporan'),
           ),
-        if (_submitUncertain && !_submitting)
-          TextButton(
-            onPressed: _leaveUncertainReport,
-            child: const Text('Tinggalkan laporan'),
-          ),
       ],
     ),
   ];
@@ -509,7 +635,7 @@ class _ReportScreenState extends State<ReportScreen>
     children: [
       Text('Lintang: ${location.latitude.toStringAsFixed(6)}'),
       Text('Bujur: ${location.longitude.toStringAsFixed(6)}'),
-      Text('Akurasi: ±${location.accuracy.toStringAsFixed(1)} m'),
+      ...reportGpsAccuracy(location),
     ],
   );
 

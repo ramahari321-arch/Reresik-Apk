@@ -187,6 +187,13 @@ class DeviceReportLocator implements ReportLocator {
   Future<ReportLocation> locate() async {
     try {
       final position = await _readPosition().timeout(_timeout);
+      final age = DateTime.now().difference(position.timestamp);
+      if (age > const Duration(seconds: 60) ||
+          age < const Duration(seconds: -5)) {
+        throw const ReportFailure(
+          'Waktu pembacaan GPS tidak valid. Ambil ulang lokasi.',
+        );
+      }
       final location = ReportLocation(
         position.latitude,
         position.longitude,

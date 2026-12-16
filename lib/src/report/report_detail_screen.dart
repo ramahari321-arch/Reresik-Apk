@@ -150,7 +150,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
           const SizedBox(height: 8),
           Text('Lintang: ${report.location.latitude.toStringAsFixed(6)}'),
           Text('Bujur: ${report.location.longitude.toStringAsFixed(6)}'),
-          Text('Akurasi: ±${report.location.accuracy.toStringAsFixed(1)} m'),
+          ...reportGpsAccuracy(report.location),
           const SizedBox(height: 16),
           if (_loadingPhoto)
             const LinearProgressIndicator(

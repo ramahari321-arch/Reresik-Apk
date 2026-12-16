@@ -4,7 +4,11 @@ Aplikasi Flutter untuk pelaporan sampah liar dan aksi pembersihan komunitas.
 Versi saat ini memuat navigasi lima menu, Firebase Authentication, dan pembuatan
 laporan dari tab **Lapor** atau tombol **Buat laporan**. Ambil foto lewat kamera
 dalam aplikasi, ambil koordinat GPS, pilih kategori dan volume, isi deskripsi,
-lalu periksa dan kirim. Konfirmasi lokasi memakai lintang, bujur, dan akurasi.
+lalu periksa dan kirim. Setelah mengambil GPS, tekan **Gunakan lokasi** untuk
+mengonfirmasi titik. Bila perlu, pilih **Sesuaikan titik** untuk menyeret pin
+di kisi lokal atau memakai tombol arah (5 m per langkah, maksimal 100 m dari
+GPS awal). **Kembalikan ke GPS** memulihkan titik awal. Laporan menyimpan titik
+yang dikonfirmasi dan akurasi pembacaan GPS, bukan akurasi pin hasil koreksi.
 **Aksi Saya > Laporan Saya** menampilkan laporan akun yang sedang masuk, mulai
 dari yang terbaru. Daftar memuat maksimal 20 laporan per halaman. Gunakan
 **Segarkan** untuk mengambil daftar terbaru dan **Muat lebih banyak** untuk

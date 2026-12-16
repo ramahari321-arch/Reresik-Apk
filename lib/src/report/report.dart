@@ -45,6 +45,13 @@ class ReportLocation {
       accuracy <= 40075000;
 }
 
+List<Widget> reportGpsAccuracy(ReportLocation location) => [
+  Text('Akurasi GPS: ±${location.accuracy.toStringAsFixed(1)} m'),
+  const Text(
+    'Akurasi ini milik pembacaan GPS asli, bukan ukuran ketepatan titik yang digeser.',
+  ),
+];
+
 class ReportPhoto {
   const ReportPhoto(this.jpeg, this.capturedAt);
 

@@ -38,10 +38,12 @@ class FakeReportCameraSession implements ReportCameraSession {
 
 class FakeReportLocator implements ReportLocator {
   bool deny = false;
+  Future<ReportLocation> Function()? onLocate;
 
   @override
   Future<ReportLocation> locate() async {
     if (deny) throw const ReportFailure('Izin lokasi ditolak.');
+    if (onLocate case final locate?) return locate();
     return const ReportLocation(-7.123456, 112.123456, 12.5);
   }
 }
