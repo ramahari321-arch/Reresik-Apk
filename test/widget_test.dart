@@ -32,6 +32,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(AppBar, title), findsOneWidget);
+      if (title == 'Peta') {
+        expect(find.text('Peta laporan saya'), findsOneWidget);
+      }
     }
   });
 

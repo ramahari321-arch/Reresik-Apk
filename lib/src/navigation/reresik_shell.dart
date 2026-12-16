@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
+import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
 import '../report/report_detail_screen.dart';
@@ -40,6 +41,7 @@ class ReresikShell extends StatefulWidget {
 class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
   String? _detailId;
+  bool _mapVisited = false;
 
   void _select(_Section section) {
     if (section == _section && _detailId == null) return;
@@ -47,13 +49,14 @@ class _ReresikShellState extends State<ReresikShell> {
     setState(() {
       _section = section;
       _detailId = null;
+      if (section == _Section.map) _mapVisited = true;
     });
   }
 
-  void _openReport(String id) {
+  void _openReport(String id, {_Section from = _Section.activities}) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _section = _Section.activities;
+      _section = from;
       _detailId = id;
     });
   }
@@ -62,10 +65,12 @@ class _ReresikShellState extends State<ReresikShell> {
   Widget build(BuildContext context) {
     final reporting = _section == _Section.report;
     final showingDetail = _detailId != null;
+    final showingMap = _section == _Section.map && !showingDetail;
+    final repository = widget.reports?.repository;
     return PopScope<Object?>(
       canPop: !showingDetail,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && showingDetail) _select(_Section.activities);
+        if (!didPop && showingDetail) _select(_section);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -73,14 +78,16 @@ class _ReresikShellState extends State<ReresikShell> {
           leading: showingDetail
               ? IconButton(
                   icon: const BackButtonIcon(),
-                  tooltip: 'Kembali ke daftar laporan',
-                  onPressed: () => _select(_Section.activities),
+                  tooltip: _section == _Section.map
+                      ? 'Kembali ke peta'
+                      : 'Kembali ke daftar laporan',
+                  onPressed: () => _select(_section),
                 )
               : null,
         ),
         body: SafeArea(
           child: IndexedStack(
-            index: reporting ? 1 : 0,
+            index: reporting ? 1 : (showingMap ? 2 : 0),
             children: [
               _buildSection(context),
               TickerMode(
@@ -95,6 +102,19 @@ class _ReresikShellState extends State<ReresikShell> {
                   ),
                 ),
               ),
+              if (_mapVisited)
+                TickerMode(
+                  enabled: showingMap,
+                  child: ExcludeFocus(
+                    excluding: !showingMap,
+                    child: MyReportMapScreen(
+                      key: ValueKey((widget.uid, repository)),
+                      uid: widget.uid,
+                      repository: repository,
+                      onOpenReport: (id) => _openReport(id, from: _Section.map),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -107,17 +127,17 @@ class _ReresikShellState extends State<ReresikShell> {
   }
 
   Widget _buildSection(BuildContext context) {
+    final repository = widget.reports?.repository;
+    final id = _detailId;
+    if (repository != null && id != null) {
+      return ReportDetailScreen(
+        key: ValueKey((widget.uid, repository, id)),
+        uid: widget.uid,
+        reportId: id,
+        repository: repository,
+      );
+    }
     if (_section == _Section.activities) {
-      final repository = widget.reports?.repository;
-      final id = _detailId;
-      if (repository != null && id != null) {
-        return ReportDetailScreen(
-          key: ValueKey((widget.uid, repository, id)),
-          uid: widget.uid,
-          reportId: id,
-          repository: repository,
-        );
-      }
       return MyReportsScreen(
         key: ValueKey((widget.uid, repository)),
         uid: widget.uid,
@@ -142,8 +162,7 @@ class _ReresikShellState extends State<ReresikShell> {
             ),
           ),
         ],
-        _Section.map => [const Text('Peta titik sampah belum tersedia.')],
-        _Section.report || _Section.activities => [],
+        _Section.map || _Section.report || _Section.activities => [],
         _Section.profile => [widget.profile],
       },
     );

@@ -11,6 +11,18 @@ dari yang terbaru. Daftar memuat maksimal 20 laporan per halaman. Gunakan
 lanjut. Foto hanya dimuat saat membuka detail. Setelah pengiriman dikonfirmasi,
 **Lihat laporan** membuka detail laporan yang baru dikirim.
 
+Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
+yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
+daring, atau permintaan izin GPS. Daftar pin tetap diambil dari server. Peta
+mulai dari lokasi terbaru yang dapat ditampilkan. **Muat lebih banyak** menambah
+halaman tanpa menggeser peta; maksimal tiga halaman (60 laporan). Gunakan
+**Segarkan** untuk memulai lagi dari halaman pertama. Jika pemuatan gagal, pin
+yang sudah dimuat tetap tersedia dan pemuatan bisa dicoba lagi. Buka **Daftar
+laporan di peta** untuk memilih satu laporan ketika pin bertumpuk, berada di
+luar tampilan, atau lokasinya tidak dapat digambar. Kembali dari detail
+mempertahankan tampilan peta dan halaman yang sudah dimuat. Riwayat lengkap ada
+di **Aksi Saya**.
+
 ## Jalankan dengan Firebase Emulator Suite
 
 Gunakan Flutter dengan Dart yang memenuhi batas SDK di `pubspec.yaml`, Node.js
