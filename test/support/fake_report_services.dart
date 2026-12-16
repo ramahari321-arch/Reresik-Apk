@@ -49,7 +49,13 @@ class FakeReportLocator implements ReportLocator {
 class FakeReportRepository implements ReportRepository {
   int idCalls = 0;
   final submissions = <({String uid, String id, ReportDraft draft})>[];
+  final listCalls = <({String uid, ReportCursor? after})>[];
+  final detailCalls = <({String uid, String id})>[];
+  final photoCalls = <({String uid, String id})>[];
   Future<void> Function()? onSubmit;
+  Future<ReportPage> Function(String uid, ReportCursor? after)? onList;
+  Future<SavedReport?> Function(String uid, String id)? onGet;
+  Future<Uint8List> Function(String uid, SavedReport report)? onPhoto;
 
   @override
   String newId(String uid) => '${uid}_${++idCalls}';
@@ -58,6 +64,41 @@ class FakeReportRepository implements ReportRepository {
   Future<void> submit(String uid, String id, ReportDraft draft) async {
     submissions.add((uid: uid, id: id, draft: draft));
     await onSubmit?.call();
+  }
+
+  @override
+  Future<ReportPage> listOwn(String uid, {ReportCursor? after}) async {
+    listCalls.add((uid: uid, after: after));
+    return await onList?.call(uid, after) ?? const ReportPage([]);
+  }
+
+  @override
+  Future<SavedReport?> getOwn(String uid, String id) async {
+    detailCalls.add((uid: uid, id: id));
+    if (onGet case final get?) return get(uid, id);
+    for (final submission in submissions.reversed) {
+      if (submission.uid != uid || submission.id != id) continue;
+      final draft = submission.draft;
+      return SavedReport(
+        id: id,
+        category: draft.category.label,
+        volume: draft.volume.label,
+        status: 'Dilaporkan',
+        description: draft.description,
+        location: draft.location,
+        capturedAt: draft.photo.capturedAt,
+        createdAt: draft.photo.capturedAt,
+        photoPath: 'reports/$uid/$id/before.jpg',
+      );
+    }
+    return null;
+  }
+
+  @override
+  Future<Uint8List> loadPhoto(String uid, SavedReport report) async {
+    photoCalls.add((uid: uid, id: report.id));
+    if (onPhoto case final load?) return load(uid, report);
+    return (await FakeReportCameraSession().takePhoto()).jpeg;
   }
 }
 

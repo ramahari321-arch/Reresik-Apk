@@ -85,6 +85,7 @@ Future<ReportServices?> _initializeReports(
     const retryTime = Duration(seconds: 20);
     storage.setMaxOperationRetryTime(retryTime);
     storage.setMaxUploadRetryTime(retryTime);
+    storage.setMaxDownloadRetryTime(retryTime);
     return ReportServices(
       camera: DeviceReportCamera(),
       locator: const DeviceReportLocator(),

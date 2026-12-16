@@ -132,6 +132,7 @@ void main() {
     );
     expect(find.text('Deskripsi: Botol di tepi jalan'), findsOneWidget);
     expect(find.text('Ubah laporan'), findsNothing);
+    expect(find.text('Lihat laporan'), findsNothing);
     repository.onSubmit = null;
     await _tap(tester, find.text('Coba kirim lagi'));
 
@@ -157,6 +158,7 @@ void main() {
 
       expect(find.text('Waktu foto ditolak.'), findsOneWidget);
       expect(find.text('Ubah laporan'), findsOneWidget);
+      expect(find.text('Lihat laporan'), findsNothing);
       await _tap(tester, find.text('Ubah laporan'));
       expect(
         tester.widget<TextField>(_description).controller?.text,
@@ -175,6 +177,35 @@ void main() {
       );
     },
   );
+
+  testWidgets('Lihat laporan is optional after a committed submission', (
+    tester,
+  ) async {
+    final repository = FakeReportRepository()
+      ..onPhoto = (_, _) async => throw StateError('missing photo');
+    await _openApp(tester, fakeReportServices(repository: repository));
+    await _fillReview(tester);
+    await _tap(tester, find.text('Kirim laporan'));
+
+    expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
+    expect(find.text('Buat laporan baru'), findsOneWidget);
+    expect(find.text('Lihat laporan'), findsOneWidget);
+    expect(repository.detailCalls, isEmpty);
+    expect(repository.listCalls, isEmpty);
+    await _tap(tester, find.text('Lihat laporan'));
+    expect(find.widgetWithText(AppBar, 'Detail laporan'), findsOneWidget);
+    expect(find.text('Deskripsi: Daun kering'), findsOneWidget);
+    final id = repository.submissions.single.id;
+    expect(repository.detailCalls, [(uid: 'member', id: id)]);
+    expect(repository.photoCalls, [(uid: 'member', id: id)]);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Aksi Saya'), findsOneWidget);
+    expect(find.text('Laporan Saya'), findsOneWidget);
+    expect(find.text('Detail laporan'), findsNothing);
+    expect(repository.listCalls, [(uid: 'member', after: null)]);
+  });
 
   testWidgets(
     'Hasil kirim yang tidak pasti hanya dapat ditinggalkan dengan konfirmasi',

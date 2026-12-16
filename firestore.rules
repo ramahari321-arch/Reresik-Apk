@@ -33,6 +33,11 @@ service cloud.firestore {
       // Other users cannot probe this ID, even when the document is missing.
       allow get: if ownsId(reportId)
         && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.query.limit is int
+        && request.query.limit > 0
+        && request.query.limit <= 21;
       allow create: if ownsId(reportId) && validReport(request.resource.data, reportId);
     }
   }

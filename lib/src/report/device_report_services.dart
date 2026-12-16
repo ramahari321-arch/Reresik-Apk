@@ -160,14 +160,14 @@ Uint8List? _compressPhoto(Uint8List bytes) {
   final decoded = image.decodeImage(bytes);
   if (decoded == null) return null;
 
-  const maxDimension = 1280;
   var photo = image.bakeOrientation(decoded);
   photo.exif = image.ExifData();
-  if (photo.width > maxDimension || photo.height > maxDimension) {
+  if (photo.width > reportPhotoMaxDimension ||
+      photo.height > reportPhotoMaxDimension) {
     photo = image.copyResize(
       photo,
-      width: photo.width >= photo.height ? maxDimension : null,
-      height: photo.height > photo.width ? maxDimension : null,
+      width: photo.width >= photo.height ? reportPhotoMaxDimension : null,
+      height: photo.height > photo.width ? reportPhotoMaxDimension : null,
       interpolation: image.Interpolation.average,
     );
   }

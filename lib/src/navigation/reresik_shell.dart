@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
+import '../report/my_reports_screen.dart';
 import '../report/report.dart';
+import '../report/report_detail_screen.dart';
 import '../report/report_screen.dart';
 
 enum _Section {
@@ -37,67 +39,115 @@ class ReresikShell extends StatefulWidget {
 
 class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
+  String? _detailId;
 
   void _select(_Section section) {
-    if (section == _section) return;
+    if (section == _section && _detailId == null) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _section = section);
+    setState(() {
+      _section = section;
+      _detailId = null;
+    });
+  }
+
+  void _openReport(String id) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _section = _Section.activities;
+      _detailId = id;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final reporting = _section == _Section.report;
-    return Scaffold(
-      appBar: AppBar(title: Text(_section.title)),
-      body: SafeArea(
-        child: IndexedStack(
-          index: reporting ? 1 : 0,
-          children: [
-            _buildSection(context),
-            TickerMode(
-              enabled: reporting,
-              child: ExcludeFocus(
-                excluding: !reporting,
-                child: ReportScreen(
-                  uid: widget.uid,
-                  active: reporting,
-                  services: widget.reports,
+    final showingDetail = _detailId != null;
+    return PopScope<Object?>(
+      canPop: !showingDetail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && showingDetail) _select(_Section.activities);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(showingDetail ? 'Detail laporan' : _section.title),
+          leading: showingDetail
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: 'Kembali ke daftar laporan',
+                  onPressed: () => _select(_Section.activities),
+                )
+              : null,
+        ),
+        body: SafeArea(
+          child: IndexedStack(
+            index: reporting ? 1 : 0,
+            children: [
+              _buildSection(context),
+              TickerMode(
+                enabled: reporting,
+                child: ExcludeFocus(
+                  excluding: !reporting,
+                  child: ReportScreen(
+                    uid: widget.uid,
+                    active: reporting,
+                    services: widget.reports,
+                    onViewReport: _openReport,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      bottomNavigationBar: _ReresikNavigationBar(
-        selected: _section,
-        onSelected: _select,
+        bottomNavigationBar: _ReresikNavigationBar(
+          selected: _section,
+          onSelected: _select,
+        ),
       ),
     );
   }
 
-  Widget _buildSection(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: switch (_section) {
-      _Section.home => [
-        Text('Reresik', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 8),
-        const Text('Bersih bersama, mulai dari kita.'),
-        const SizedBox(height: 24),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: () => _select(_Section.report),
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: const Text('Buat laporan'),
+  Widget _buildSection(BuildContext context) {
+    if (_section == _Section.activities) {
+      final repository = widget.reports?.repository;
+      final id = _detailId;
+      if (repository != null && id != null) {
+        return ReportDetailScreen(
+          key: ValueKey((widget.uid, repository, id)),
+          uid: widget.uid,
+          reportId: id,
+          repository: repository,
+        );
+      }
+      return MyReportsScreen(
+        key: ValueKey((widget.uid, repository)),
+        uid: widget.uid,
+        repository: repository,
+        onOpenReport: _openReport,
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: switch (_section) {
+        _Section.home => [
+          Text('Reresik', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 8),
+          const Text('Bersih bersama, mulai dari kita.'),
+          const SizedBox(height: 24),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: () => _select(_Section.report),
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Buat laporan'),
+            ),
           ),
-        ),
-      ],
-      _Section.map => [const Text('Peta titik sampah belum tersedia.')],
-      _Section.report => [],
-      _Section.activities => [const Text('Riwayat aksi belum tersedia.')],
-      _Section.profile => [widget.profile],
-    },
-  );
+        ],
+        _Section.map => [const Text('Peta titik sampah belum tersedia.')],
+        _Section.report || _Section.activities => [],
+        _Section.profile => [widget.profile],
+      },
+    );
+  }
 }
 
 class _ReresikNavigationBar extends StatelessWidget {

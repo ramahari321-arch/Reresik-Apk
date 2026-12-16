@@ -11,11 +11,13 @@ class ReportScreen extends StatefulWidget {
     required this.uid,
     required this.active,
     this.services,
+    this.onViewReport,
   });
 
   final String uid;
   final bool active;
   final ReportServices? services;
+  final ValueChanged<String>? onViewReport;
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -41,7 +43,7 @@ class _ReportScreenState extends State<ReportScreen>
   String? _reportId;
   bool _submitUncertain = false;
   bool _submitting = false;
-  bool _submitted = false;
+  String? _submittedId;
   String? _submitError;
 
   bool get _openingCamera => _cancelCameraOpen != null;
@@ -217,7 +219,7 @@ class _ReportScreenState extends State<ReportScreen>
   }
 
   Future<void> _submit(ReportDraft draft) async {
-    if (_submitting || _submitted) return;
+    if (_submitting || _submittedId != null) return;
     final repository = widget.services!.repository;
     setState(() {
       _submitting = true;
@@ -229,7 +231,7 @@ class _ReportScreenState extends State<ReportScreen>
       if (!mounted) return;
       setState(() {
         _clearDraft();
-        _submitted = true;
+        _submittedId = id;
       });
     } catch (error) {
       if (!mounted) return;
@@ -289,8 +291,10 @@ class _ReportScreenState extends State<ReportScreen>
   @override
   Widget build(BuildContext context) {
     final review = _review;
+    final submittedId = _submittedId;
+    final onViewReport = widget.onViewReport;
     return SingleChildScrollView(
-      key: ValueKey((_submitted, review != null)),
+      key: ValueKey((submittedId, review != null)),
       primary: false,
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -301,16 +305,27 @@ class _ReportScreenState extends State<ReportScreen>
                   'Penyimpanan laporan belum dikonfigurasi. Ikuti petunjuk di README.',
                 ),
               ]
-            : _submitted
+            : submittedId != null
             ? [
                 Semantics(
                   liveRegion: true,
                   child: const Text('Laporan berhasil dikirim.'),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => setState(() => _submitted = false),
-                  child: const Text('Buat laporan baru'),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: () => setState(() => _submittedId = null),
+                      child: const Text('Buat laporan baru'),
+                    ),
+                    if (onViewReport != null)
+                      OutlinedButton(
+                        onPressed: () => onViewReport(submittedId),
+                        child: const Text('Lihat laporan'),
+                      ),
+                  ],
                 ),
               ]
             : review != null

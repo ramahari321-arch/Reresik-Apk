@@ -5,8 +5,11 @@ Versi saat ini memuat navigasi lima menu, Firebase Authentication, dan pembuatan
 laporan dari tab **Lapor** atau tombol **Buat laporan**. Ambil foto lewat kamera
 dalam aplikasi, ambil koordinat GPS, pilih kategori dan volume, isi deskripsi,
 lalu periksa dan kirim. Konfirmasi lokasi memakai lintang, bujur, dan akurasi.
-Peta kecil yang dapat diedit menunggu fitur Peta. Daftar dan detail laporan
-terpisah dari alur ini.
+**Aksi Saya > Laporan Saya** menampilkan laporan akun yang sedang masuk, mulai
+dari yang terbaru. Daftar memuat maksimal 20 laporan per halaman. Gunakan
+**Segarkan** untuk mengambil daftar terbaru dan **Muat lebih banyak** untuk
+lanjut. Foto hanya dimuat saat membuka detail. Setelah pengiriman dikonfirmasi,
+**Lihat laporan** membuka detail laporan yang baru dikirim.
 
 ## Jalankan dengan Firebase Emulator Suite
 
@@ -56,9 +59,13 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    dari Firebase Console, misalnya `PROYEK.firebasestorage.app` atau
    `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth tetap berjalan
    dan Lapor menampilkan petunjuk konfigurasi.
-5. Tinjau `firestore.rules` dan `storage.rules` lalu terbitkan aturan tersebut
-   ke database dan bucket tujuan lewat Firebase Console, sebelum menguji Lapor
-   di cloud. Tidak ada pengaktifan tagihan atau deployment otomatis.
+5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
+   Terbitkan juga `firestore.indexes.json` lewat Firebase CLI dan tunggu sampai
+   indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Untuk detail
+   foto di web, [konfigurasikan CORS bucket](https://firebase.google.com/docs/storage/web/download-files#cors_configuration)
+   untuk mengizinkan `GET` dari origin aplikasi yang digunakan. Contoh origin
+   uji lokal: `http://localhost:7357`. Tidak ada pengaktifan tagihan atau
+   deployment otomatis.
 6. Jalankan `flutter run --dart-define-from-file=../firebase.local.json`. Untuk target web, tambahkan `-d chrome`. Untuk APK nanti, gunakan `flutter build apk --dart-define-from-file=../firebase.local.json` dengan konfigurasi **Android**, tanpa flag emulator.
 
 ## Data laporan
@@ -81,9 +88,11 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   `Dilaporkan`. Kamera, koordinat, dan waktu foto adalah masukan pengguna,
   bukan bukti terverifikasi. Aturan Storage memeriksa ukuran dan tipe metadata,
   bukan isi byte JPEG. Firestore tidak memeriksa keberadaan foto di Storage.
-- Aturan menolak akses lain secara default. Pembacaan dokumen dan foto lewat
-  SDK Firebase dibatasi ke pemilik. Aplikasi tidak membagikan URL unduhan
-  bertoken; siapa pun yang memegang URL tersebut dapat membaca fotonya.
+- Aturan menolak akses lain secara default. Kueri daftar harus membatasi UID ke
+  akun yang masuk dan menyertakan limit 1–21 (satu hasil tambahan untuk
+  mengecek halaman berikutnya). Detail foto memakai pembacaan SDK yang
+  terautentikasi (`getBytes` di web, `getData` di Android), maksimal 1 MiB,
+  tanpa mengambil URL unduhan bertoken.
   Klien tidak dapat mengubah status atau menimpa foto. ID berawalan UID agar
   transaksi bisa membaca dokumen yang belum ada untuk ID milik akun tersebut
   tanpa membuka data akun lain.

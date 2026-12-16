@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 const reportPhotoByteLimit = 1024 * 1024;
+const reportPhotoMaxDimension = 1280;
 const reportDescriptionLimit = 500;
 const reportDescriptionByteLimit = 2000;
 
@@ -67,6 +68,49 @@ class ReportDraft {
   final String description;
 }
 
+class SavedReport {
+  const SavedReport({
+    required this.id,
+    required this.category,
+    required this.volume,
+    required this.status,
+    required this.description,
+    required this.location,
+    required this.capturedAt,
+    required this.createdAt,
+    required this.photoPath,
+  });
+
+  final String id;
+  final String category;
+  final String volume;
+  final String status;
+  final String description;
+  final ReportLocation location;
+  final DateTime capturedAt;
+  final DateTime createdAt;
+  final String? photoPath;
+}
+
+abstract interface class ReportCursor {}
+
+class ReportPage {
+  const ReportPage(this.reports, {this.next});
+
+  final List<SavedReport> reports;
+  final ReportCursor? next;
+}
+
+String formatReportDate(BuildContext context, DateTime timestamp) {
+  final localizations = MaterialLocalizations.of(context);
+  final date = timestamp.toLocal();
+  final time = localizations.formatTimeOfDay(
+    TimeOfDay.fromDateTime(date),
+    alwaysUse24HourFormat: true,
+  );
+  return '${localizations.formatShortDate(date)}, $time';
+}
+
 class ReportFailure implements Exception {
   const ReportFailure(this.message);
 
@@ -101,6 +145,9 @@ abstract interface class ReportLocator {
 abstract interface class ReportRepository {
   String newId(String uid);
   Future<void> submit(String uid, String id, ReportDraft draft);
+  Future<ReportPage> listOwn(String uid, {ReportCursor? after});
+  Future<SavedReport?> getOwn(String uid, String id);
+  Future<Uint8List> loadPhoto(String uid, SavedReport report);
 }
 
 class ReportServices {
