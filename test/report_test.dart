@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:reresik/main.dart';
 import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/report.dart';
+import 'package:reresik/src/report/work_party_action.dart';
 
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
@@ -244,6 +245,49 @@ void main() {
     expect(find.text('Detail laporan'), findsNothing);
     expect(repository.listCalls, [(uid: 'member', after: null)]);
   });
+
+  testWidgets(
+    'M4 retry keeps its original submission and opens an active report',
+    (tester) async {
+      final repository = FakeReportRepository()
+        ..onSubmit = () async => throw StateError('response lost');
+      await _openApp(tester, fakeReportServices(repository: repository));
+      await _fillReview(tester);
+      await _tap(tester, find.text('Kirim laporan'));
+
+      final original = repository.submissions.single;
+      final action = WorkPartyAction(
+        scheduledAt: DateTime.utc(2027, 5, 2),
+        timeZone: WorkPartyTimeZone.wib,
+        meetingPoint: 'Balai warga',
+        volunteerQuota: 12,
+      );
+      repository.onGet = (_, id) async => SavedReport(
+        id: id,
+        category: original.draft.category.label,
+        volume: original.draft.volume.label,
+        status: actionInProgressStatus,
+        description: original.draft.description,
+        location: original.draft.location,
+        capturedAt: original.draft.photo.capturedAt,
+        createdAt: original.draft.photo.capturedAt,
+        photoPath: null,
+        action: action,
+      );
+      repository.onPhoto = (_, _) async => throw StateError('missing photo');
+      repository.onSubmit = null;
+      await _tap(tester, find.text('Coba kirim lagi'));
+      expect(repository.submissions, [original, original]);
+      expect(find.text('Laporan berhasil dikirim.'), findsOneWidget);
+      await _tap(tester, find.text('Lihat laporan'));
+
+      expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
+      expect(find.text('Jadwal: 02-05-2027, 07:00 WIB'), findsOneWidget);
+      expect(find.text('Mulai kerja bakti'), findsNothing);
+      expect(repository.detailCalls.single.id, original.id);
+      expect(repository.actionCalls, isEmpty);
+    },
+  );
 
   testWidgets('Draf tidak pasti tetap terkunci setelah upaya kirim ditolak', (
     tester,

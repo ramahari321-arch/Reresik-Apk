@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/src/report/report.dart';
+import 'package:reresik/src/report/work_party_action.dart';
 
 class FakeReportCamera implements ReportCamera {
   FakeReportCameraSession? session;
@@ -53,10 +54,24 @@ class FakeReportRepository implements ReportRepository {
   final submissions = <({String uid, String id, ReportDraft draft})>[];
   final listCalls = <({String uid, ReportCursor? after})>[];
   final detailCalls = <({String uid, String id})>[];
+  final actionCalls = <({String uid, String id, WorkPartyAction action})>[];
+  final actionChecks = <({String uid, String id, WorkPartyAction action})>[];
   final photoCalls = <({String uid, String id})>[];
   Future<void> Function()? onSubmit;
   Future<ReportPage> Function(String uid, ReportCursor? after)? onList;
   Future<SavedReport?> Function(String uid, String id)? onGet;
+  Future<WorkPartyResult> Function(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  )?
+  onStartWorkParty;
+  Future<WorkPartyResult?> Function(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  )?
+  onCheckWorkParty;
   Future<Uint8List> Function(String uid, SavedReport report)? onPhoto;
 
   @override
@@ -94,6 +109,26 @@ class FakeReportRepository implements ReportRepository {
       );
     }
     return null;
+  }
+
+  @override
+  Future<WorkPartyResult> startWorkParty(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  ) async {
+    actionCalls.add((uid: uid, id: id, action: action));
+    return onStartWorkParty!(uid, id, action);
+  }
+
+  @override
+  Future<WorkPartyResult?> checkWorkParty(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  ) async {
+    actionChecks.add((uid: uid, id: id, action: action));
+    return onCheckWorkParty?.call(uid, id, action);
   }
 
   @override

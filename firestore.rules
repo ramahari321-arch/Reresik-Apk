@@ -28,6 +28,20 @@ service cloud.firestore {
         && data.status == 'Dilaporkan';
     }
 
+    function validWorkParty(action) {
+      let fields = ['kind', 'scheduledAt', 'timeZone', 'meetingPoint', 'volunteerQuota'];
+      return action is map && action.keys().hasOnly(fields) && action.keys().hasAll(fields)
+        && action.kind == 'kerja_bakti'
+        && action.scheduledAt is timestamp && action.scheduledAt > request.time
+        && action.scheduledAt <= request.time + duration.value(365, 'd')
+        && action.timeZone in ['WIB', 'WITA', 'WIT']
+        && action.meetingPoint is string && action.meetingPoint == action.meetingPoint.trim()
+        && action.meetingPoint.size() > 0 && action.meetingPoint.size() <= 160
+        && action.meetingPoint.toUtf8().size() <= 640
+        && action.volunteerQuota is int && action.volunteerQuota >= 1
+        && action.volunteerQuota <= 100;
+    }
+
     match /reports/{reportId} {
       // A first transaction must be able to read its own missing document.
       // Other users cannot probe this ID, even when the document is missing.
@@ -39,6 +53,13 @@ service cloud.firestore {
         && request.query.limit > 0
         && request.query.limit <= 21;
       allow create: if ownsId(reportId) && validReport(request.resource.data, reportId);
+      allow update: if ownsId(reportId)
+        && resource.data.uid == request.auth.uid
+        && resource.data.status == 'Dilaporkan'
+        && !resource.data.keys().hasAny(['action'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'action'])
+        && request.resource.data.status == 'Aksi Berjalan'
+        && validWorkParty(request.resource.data.action);
     }
   }
 }

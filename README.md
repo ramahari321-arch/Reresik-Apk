@@ -15,6 +15,15 @@ dari yang terbaru. Daftar memuat maksimal 20 laporan per halaman. Gunakan
 lanjut. Foto hanya dimuat saat membuka detail. Setelah pengiriman dikonfirmasi,
 **Lihat laporan** membuka detail laporan yang baru dikirim.
 
+Pemilik dapat memilih **Mulai kerja bakti** di detail laporan berstatus
+`Dilaporkan`. Masukkan tanggal (`DD-MM-YYYY`), waktu (`HH:mm`), zona waktu
+(`WIB`, `WITA`, atau `WIT`), titik temu, dan kuota relawan. **Simpan aksi privat**
+mengubah status menjadi `Aksi Berjalan` setelah server mengonfirmasi. Detail
+menampilkan jadwal pada zona yang dipilih. Jika hasil penyimpanan belum pasti,
+ulangi dengan data yang sama atau pilih **Periksa laporan di server**. Buka
+ulang detail untuk melihat data terbaru; segarkan riwayat atau peta untuk
+melihat status terbaru di daftar.
+
 Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
 yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
 daring, atau permintaan izin GPS. Daftar pin tetap diambil dari server. Peta
@@ -76,6 +85,8 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth tetap berjalan
    dan Lapor menampilkan petunjuk konfigurasi.
 5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
+   Kerja bakti privat memerlukan versi `firestore.rules` yang mengizinkan
+   transisi status satu kali. Emulator memakai aturan dari `firebase.json`.
    Terbitkan juga `firestore.indexes.json` lewat Firebase CLI dan tunggu sampai
    indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Untuk detail
    foto di web, [konfigurasikan CORS bucket](https://firebase.google.com/docs/storage/web/download-files#cors_configuration)
@@ -109,7 +120,7 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   mengecek halaman berikutnya). Detail foto memakai pembacaan SDK yang
   terautentikasi (`getBytes` di web, `getData` di Android), maksimal 1 MiB,
   tanpa mengambil URL unduhan bertoken.
-  Klien tidak dapat mengubah status atau menimpa foto. ID berawalan UID agar
+  Klien tidak dapat menimpa foto. ID berawalan UID agar
   transaksi bisa membaca dokumen yang belum ada untuk ID milik akun tersebut
   tanpa membuka data akun lain.
 - Laporan yang ditolak dapat diperbaiki; foto pengganti memakai ID baru karena
@@ -118,6 +129,20 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   sebelum membuang draf; pengiriman sebelumnya mungkin tetap berhasil. Foto
   yang sudah terunggah bisa tersisa tanpa dokumen. Draf hanya disimpan selama
   sesi aplikasi.
+- Setelah laporan dibuat, satu-satunya pembaruan yang diizinkan adalah pemilik
+  menambahkan `action` dan mengganti `Dilaporkan` menjadi `Aksi Berjalan` dalam
+  transaksi yang sama. Map `action` berisi `kind: kerja_bakti`, `scheduledAt`
+  (timestamp UTC), `timeZone`, `meetingPoint` (1–160 unit UTF-16 setelah trim,
+  maksimal 640 byte UTF-8), dan `volunteerQuota` (bilangan bulat 1–100).
+  Jadwal harus setelah waktu server dan paling jauh 365 hari dari waktu server.
+  Aksi yang tersimpan tidak dapat diubah atau ditambahkan lagi. Pengiriman
+  ulang laporan yang sama tidak mengubah aksi atau statusnya.
+- Cakupan kerja bakti hanya rencana privat dari detail laporan milik akun.
+  Belum ada daftar publik, undangan, pendaftaran relawan, penggalangan dana,
+  pembayaran, atau penyimpanan foto untuk aksi. Jika kelak ada tampilan publik,
+  gunakan sumber data publik terpisah yang berisi hanya kolom yang boleh
+  dibagikan. Pembacaan dokumen Firestore mencakup seluruh dokumen; akses baca
+  dokumen laporan privat tidak boleh dipakai untuk tampilan itu.
 
 ## Cek perubahan
 

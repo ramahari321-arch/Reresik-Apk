@@ -3,10 +3,14 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import 'work_party_action.dart';
+
 const reportPhotoByteLimit = 1024 * 1024;
 const reportPhotoMaxDimension = 1280;
 const reportDescriptionLimit = 500;
 const reportDescriptionByteLimit = 2000;
+const reportedStatus = 'Dilaporkan';
+const actionInProgressStatus = 'Aksi Berjalan';
 
 enum WasteCategory {
   organic('Organik'),
@@ -86,6 +90,7 @@ class SavedReport {
     required this.capturedAt,
     required this.createdAt,
     required this.photoPath,
+    this.action,
   });
 
   final String id;
@@ -97,6 +102,7 @@ class SavedReport {
   final DateTime capturedAt;
   final DateTime createdAt;
   final String? photoPath;
+  final WorkPartyAction? action;
 }
 
 abstract interface class ReportCursor {}
@@ -129,6 +135,13 @@ class ReportRejection extends ReportFailure {
   const ReportRejection(super.message);
 }
 
+/// Repository knows this attempt did not save an action.
+class WorkPartyRejection extends ReportFailure {
+  const WorkPartyRejection(super.message);
+}
+
+typedef WorkPartyResult = ({SavedReport report, bool conflict});
+
 abstract interface class ReportCamera {
   Future<ReportCameraSession> open({ValueListenable<bool>? cancelled});
 }
@@ -154,6 +167,16 @@ abstract interface class ReportRepository {
   Future<void> submit(String uid, String id, ReportDraft draft);
   Future<ReportPage> listOwn(String uid, {ReportCursor? after});
   Future<SavedReport?> getOwn(String uid, String id);
+  Future<WorkPartyResult> startWorkParty(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  );
+  Future<WorkPartyResult?> checkWorkParty(
+    String uid,
+    String id,
+    WorkPartyAction action,
+  );
   Future<Uint8List> loadPhoto(String uid, SavedReport report);
 }
 

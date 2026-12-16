@@ -133,6 +133,7 @@ void main() {
 
     expect(find.text('Deskripsi: Deskripsi akun member'), findsOneWidget);
     expect(find.text('Foto laporan tidak dapat dimuat.'), findsOneWidget);
+    expect(find.text('Mulai kerja bakti'), findsOneWidget);
     repository.onPhoto = (_, _) async =>
         Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]);
     await _tap(tester, find.text('Coba muat foto lagi'));

@@ -5,6 +5,7 @@ import 'package:image/image.dart' show JpegDecoder;
 import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
+import 'report_work_party_section.dart';
 
 class ReportDetailScreen extends StatefulWidget {
   const ReportDetailScreen({
@@ -121,62 +122,76 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      children: [
-        if (_loading)
-          const LinearProgressIndicator(
-            semanticsLabel: 'Memuat detail laporan',
-          ),
-        if (_error case final error?) ...[
-          Semantics(liveRegion: true, child: Text(error)),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              onPressed: _loadReport,
-              child: const Text('Coba muat laporan lagi'),
-            ),
-          ),
-        ],
-        if (report != null) ...[
-          Text(report.category, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text('Status: ${report.status}'),
-          Text('Volume: ${report.volume}'),
-          Text('Dikirim: ${formatReportDate(context, report.createdAt)}'),
-          Text('Waktu foto: ${formatReportDate(context, report.capturedAt)}'),
-          const SizedBox(height: 8),
-          Text('Deskripsi: ${report.description}'),
-          const SizedBox(height: 8),
-          Text('Lintang: ${report.location.latitude.toStringAsFixed(6)}'),
-          Text('Bujur: ${report.location.longitude.toStringAsFixed(6)}'),
-          ...reportGpsAccuracy(report.location),
-          const SizedBox(height: 16),
-          if (_loadingPhoto)
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_loading)
             const LinearProgressIndicator(
-              semanticsLabel: 'Memuat foto laporan',
+              semanticsLabel: 'Memuat detail laporan',
             ),
-          if (_photoFailed) ...[
-            Semantics(
-              liveRegion: true,
-              child: const Text('Foto laporan tidak dapat dimuat.'),
-            ),
+          if (_error case final error?) ...[
+            Semantics(liveRegion: true, child: Text(error)),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton(
-                onPressed: () => _loadPhoto(report),
-                child: const Text('Coba muat foto lagi'),
+                onPressed: _loadReport,
+                child: const Text('Coba muat laporan lagi'),
               ),
             ),
           ],
-          if (_photo case final photo?)
-            Semantics(
-              image: true,
-              label: 'Foto sampah',
-              child: RawImage(image: photo, height: 220, fit: BoxFit.contain),
+          if (report != null) ...[
+            Text(
+              report.category,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 8),
+            Text('Status: ${report.status}'),
+            Text('Volume: ${report.volume}'),
+            Text('Dikirim: ${formatReportDate(context, report.createdAt)}'),
+            Text('Waktu foto: ${formatReportDate(context, report.capturedAt)}'),
+            const SizedBox(height: 8),
+            Text('Deskripsi: ${report.description}'),
+            const SizedBox(height: 8),
+            Text('Lintang: ${report.location.latitude.toStringAsFixed(6)}'),
+            Text('Bujur: ${report.location.longitude.toStringAsFixed(6)}'),
+            ...reportGpsAccuracy(report.location),
+            const SizedBox(height: 16),
+            ReportWorkPartySection(
+              key: ValueKey((widget.uid, widget.reportId, widget.repository)),
+              report: report,
+              uid: widget.uid,
+              repository: widget.repository,
+              onReport: (updated) => setState(() => _report = updated),
+            ),
+            const SizedBox(height: 16),
+            if (_loadingPhoto)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Memuat foto laporan',
+              ),
+            if (_photoFailed) ...[
+              Semantics(
+                liveRegion: true,
+                child: const Text('Foto laporan tidak dapat dimuat.'),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  onPressed: () => _loadPhoto(report),
+                  child: const Text('Coba muat foto lagi'),
+                ),
+              ),
+            ],
+            if (_photo case final photo?)
+              Semantics(
+                image: true,
+                label: 'Foto sampah',
+                child: RawImage(image: photo, height: 220, fit: BoxFit.contain),
+              ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
