@@ -1,29 +1,38 @@
 # Reresik
 
 Aplikasi Flutter untuk pelaporan sampah liar dan aksi pembersihan komunitas.
-Versi saat ini memuat navigasi lima menu serta daftar, masuk, dan keluar
-dengan Firebase Authentication. Firestore, kamera, GPS, dan alur aksi belum
-terpasang.
+Versi saat ini memuat navigasi lima menu, Firebase Authentication, dan pembuatan
+laporan dari tab **Lapor** atau tombol **Buat laporan**. Ambil foto lewat kamera
+dalam aplikasi, ambil koordinat GPS, pilih kategori dan volume, isi deskripsi,
+lalu periksa dan kirim. Konfirmasi lokasi memakai lintang, bujur, dan akurasi.
+Peta kecil yang dapat diedit menunggu fitur Peta. Daftar dan detail laporan
+terpisah dari alur ini.
 
-## Jalankan dengan Firebase Auth Emulator
+## Jalankan dengan Firebase Emulator Suite
 
-Gunakan Flutter dengan Dart yang memenuhi batas SDK di `pubspec.yaml` dan
-Node.js untuk Firebase CLI. Jalankan dari folder yang berisi `pubspec.yaml`.
+Gunakan Flutter dengan Dart yang memenuhi batas SDK di `pubspec.yaml`, Node.js
+yang didukung Firebase CLI, dan Java JDK 21 pada `PATH` untuk Firestore dan
+Storage Emulator. Jalankan dari folder yang berisi `pubspec.yaml`.
 
 ```sh
 flutter pub get
-npx --yes firebase-tools@15.40.0 emulators:start --only auth --project demo-reresik
+npx --yes firebase-tools@15.40.0 emulators:start --only auth,firestore,storage --project demo-reresik
 ```
 
 Biarkan emulator menyala. Buka terminal kedua:
 
 ```sh
-flutter run -d chrome --dart-define=RERESIK_AUTH_EMULATOR=true
+flutter run -d chrome --web-port=7357 --dart-define=RERESIK_AUTH_EMULATOR=true
 ```
 
-Untuk Android Emulator, ganti `chrome` dengan ID perangkat dari
-`flutter devices`. Mode ini khusus debug. Gunakan akun uji, bukan akun
-pribadi. Akun lokal hilang saat emulator dihentikan, kecuali data diekspor.
+Jika `CHROME_EXECUTABLE` mengarah ke Brave, target `chrome` membuka Brave.
+Alternatifnya, pakai `-d web-server`, lalu buka `http://localhost:7357` di Brave.
+Kamera dan lokasi web memerlukan izin browser dan origin aman (HTTPS atau
+localhost). Untuk Android Emulator, gunakan ID
+perangkat dari `flutter devices` dan hapus `--web-port=7357`. Setel kamera dan
+lokasi perangkat virtual bila perlu. Mode khusus debug ini memakai Auth `9099`,
+Firestore `8080`, Storage `9199`, dan bucket lokal `demo-reresik.appspot.com`.
+Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
 
 ## Sambungkan ke Firebase cloud
 
@@ -40,8 +49,50 @@ pribadi. Akun lokal hilang saat emulator dihentikan, kecuali data diekspor.
    }
    ```
 
-   Opsional untuk web: `FIREBASE_AUTH_DOMAIN` jika berbeda dari `<projectId>.firebaseapp.com`.
-4. Jalankan `flutter run --dart-define-from-file=../firebase.local.json`. Untuk target web, tambahkan `-d chrome`. Untuk APK nanti, gunakan `flutter build apk --dart-define-from-file=../firebase.local.json` dengan konfigurasi **Android**, tanpa flag emulator.
+    Opsional untuk web: `FIREBASE_AUTH_DOMAIN` jika berbeda dari `<projectId>.firebaseapp.com`.
+4. Untuk **Lapor**, buat database Cloud Firestore `(default)` dan aktifkan Cloud
+   Storage for Firebase. Cloud Storage memerlukan paket Blaze. Tambahkan
+   `FIREBASE_STORAGE_BUCKET` ke `firebase.local.json` dengan nama bucket nyata
+   dari Firebase Console, misalnya `PROYEK.firebasestorage.app` atau
+   `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth tetap berjalan
+   dan Lapor menampilkan petunjuk konfigurasi.
+5. Tinjau `firestore.rules` dan `storage.rules` lalu terbitkan aturan tersebut
+   ke database dan bucket tujuan lewat Firebase Console, sebelum menguji Lapor
+   di cloud. Tidak ada pengaktifan tagihan atau deployment otomatis.
+6. Jalankan `flutter run --dart-define-from-file=../firebase.local.json`. Untuk target web, tambahkan `-d chrome`. Untuk APK nanti, gunakan `flutter build apk --dart-define-from-file=../firebase.local.json` dengan konfigurasi **Android**, tanpa flag emulator.
+
+## Data laporan
+
+- Foto dari kamera diproses menjadi JPEG tanpa EXIF, sisi terpanjang maksimal
+  1280 piksel dan ukuran maksimal 1 MiB. Tampilan lokasi menyertakan perkiraan
+  akurasi; aplikasi menunggu hasil GPS hingga 20 detik.
+- Menutup kamera, pindah tab, atau keluar dari akun membatalkan pembukaan kamera
+  dan hasil yang masih diproses. Di web, trek kamera dihentikan saat pembukaan
+  dibatalkan, termasuk jika trek baru tersedia setelah pembatalan. Dialog izin
+  bawaan dan inisialisasi Android yang sudah berjalan harus selesai sebelum
+  kamera dibuka lagi. GPS dan tinjau dapat dipakai setelah pembatalan.
+  File cache Android atau URL blob web dari hasil yang
+  dikembalikan plugin dibersihkan setelah dibaca atau dibuang. Jika plugin gagal
+  sebelum mengembalikan jalur file, aplikasi tidak dapat menghapus file itu.
+- Foto disimpan sebagai `reports/{uid}/{reportId}/before.jpg`. Dokumen
+  `reports/{reportId}` menyimpan jalur itu, bukan URL unduhan, beserta UID,
+  koordinat, akurasi, kategori, volume, deskripsi (maksimal 500 karakter dan
+  2000 byte UTF-8), waktu foto dari perangkat, waktu server, dan status
+  `Dilaporkan`. Kamera, koordinat, dan waktu foto adalah masukan pengguna,
+  bukan bukti terverifikasi. Aturan Storage memeriksa ukuran dan tipe metadata,
+  bukan isi byte JPEG. Firestore tidak memeriksa keberadaan foto di Storage.
+- Aturan menolak akses lain secara default. Pembacaan dokumen dan foto lewat
+  SDK Firebase dibatasi ke pemilik. Aplikasi tidak membagikan URL unduhan
+  bertoken; siapa pun yang memegang URL tersebut dapat membaca fotonya.
+  Klien tidak dapat mengubah status atau menimpa foto. ID berawalan UID agar
+  transaksi bisa membaca dokumen yang belum ada untuk ID milik akun tersebut
+  tanpa membuka data akun lain.
+- Laporan yang ditolak dapat diperbaiki; foto pengganti memakai ID baru karena
+  foto sebelumnya tidak dapat ditimpa. Jika hasil kirim belum pasti, ulangi
+  dengan data dan ID yang sama. Opsi **Tinggalkan laporan** meminta konfirmasi
+  sebelum membuang draf; pengiriman sebelumnya mungkin tetap berhasil. Foto
+  yang sudah terunggah bisa tersisa tanpa dokumen. Draf hanya disimpan selama
+  sesi aplikasi.
 
 ## Cek perubahan
 

@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../navigation/reresik_shell.dart';
+import '../report/report.dart';
 import 'auth_screen.dart';
 import 'auth_service.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth});
+  const AuthGate({super.key, required this.auth, this.reports});
 
   final AuthService auth;
+  final ReportServices? reports;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -40,6 +42,8 @@ class _AuthGateState extends State<AuthGate> {
           return ReresikShell(
             key: ValueKey(user.uid),
             profile: _AccountPanel(user: user, auth: widget.auth),
+            uid: user.uid,
+            reports: widget.reports,
           );
         }
         return AuthScreen(

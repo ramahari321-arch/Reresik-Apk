@@ -17,7 +17,7 @@ class FakeAuthService implements AuthService {
     yield* _changes.stream;
   }
 
-  void _setUser(ReresikUser? user) {
+  void setUser(ReresikUser? user) {
     _user = user;
     _changes.add(user);
   }
@@ -31,7 +31,7 @@ class FakeAuthService implements AuthService {
     registerCalls++;
     _registered = ReresikUser(uid: 'member', email: email, name: name);
     _password = password;
-    _setUser(_registered);
+    setUser(_registered);
   }
 
   @override
@@ -39,11 +39,11 @@ class FakeAuthService implements AuthService {
     if (_registered?.email != email || _password != password) {
       throw const AuthFailure('Email atau kata sandi salah.');
     }
-    _setUser(_registered);
+    setUser(_registered);
   }
 
   @override
-  Future<void> signOut() async => _setUser(null);
+  Future<void> signOut() async => setUser(null);
 
   Future<void> dispose() => _changes.close();
 }

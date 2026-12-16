@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
+import '../report/report.dart';
+import '../report/report_screen.dart';
+
 enum _Section {
   home('Beranda', Icons.home_outlined),
   map('Peta', Icons.map_outlined),
@@ -17,9 +20,16 @@ enum _Section {
 }
 
 class ReresikShell extends StatefulWidget {
-  const ReresikShell({super.key, required this.profile});
+  const ReresikShell({
+    super.key,
+    required this.profile,
+    required this.uid,
+    this.reports,
+  });
 
   final Widget profile;
+  final String uid;
+  final ReportServices? reports;
 
   @override
   State<ReresikShell> createState() => _ReresikShellState();
@@ -28,38 +38,34 @@ class ReresikShell extends StatefulWidget {
 class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
 
-  void _select(_Section section) => setState(() => _section = section);
+  void _select(_Section section) {
+    if (section == _section) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _section = section);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final reporting = _section == _Section.report;
     return Scaffold(
       appBar: AppBar(title: Text(_section.title)),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: switch (_section) {
-            _Section.home => [
-              Text(
-                'Reresik',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 8),
-              const Text('Bersih bersama, mulai dari kita.'),
-              const SizedBox(height: 24),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.icon(
-                  onPressed: () => _select(_Section.report),
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Buat laporan'),
+        child: IndexedStack(
+          index: reporting ? 1 : 0,
+          children: [
+            _buildSection(context),
+            TickerMode(
+              enabled: reporting,
+              child: ExcludeFocus(
+                excluding: !reporting,
+                child: ReportScreen(
+                  uid: widget.uid,
+                  active: reporting,
+                  services: widget.reports,
                 ),
               ),
-            ],
-            _Section.map => [const Text('Peta titik sampah belum tersedia.')],
-            _Section.report => [const Text('Form laporan belum tersedia.')],
-            _Section.activities => [const Text('Riwayat aksi belum tersedia.')],
-            _Section.profile => [widget.profile],
-          },
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: _ReresikNavigationBar(
@@ -68,6 +74,30 @@ class _ReresikShellState extends State<ReresikShell> {
       ),
     );
   }
+
+  Widget _buildSection(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(24),
+    children: switch (_section) {
+      _Section.home => [
+        Text('Reresik', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        const Text('Bersih bersama, mulai dari kita.'),
+        const SizedBox(height: 24),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            onPressed: () => _select(_Section.report),
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Buat laporan'),
+          ),
+        ),
+      ],
+      _Section.map => [const Text('Peta titik sampah belum tersedia.')],
+      _Section.report => [],
+      _Section.activities => [const Text('Riwayat aksi belum tersedia.')],
+      _Section.profile => [widget.profile],
+    },
+  );
 }
 
 class _ReresikNavigationBar extends StatelessWidget {

@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsId(reportId) {
+      return request.auth != null
+        && reportId.size() == request.auth.uid.size() + 21
+        && reportId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+        && reportId[request.auth.uid.size() + 1:].matches('[a-zA-Z0-9]{20}');
+    }
+
+    function validReport(data, reportId) {
+      let fields = ['uid', 'photoPath', 'latitude', 'longitude', 'accuracy',
+        'category', 'volume', 'description', 'capturedAt', 'createdAt', 'status'];
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
+        && data.uid == request.auth.uid
+        && data.photoPath == 'reports/' + request.auth.uid + '/' + reportId + '/before.jpg'
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 40075000
+        && data.category in ['Organik', 'Plastik', 'Puing Bangunan', 'Berbahaya']
+        && data.volume in ['Kecil', 'Sedang', 'Besar']
+        && data.description is string && data.description == data.description.trim()
+        && data.description.size() > 0 && data.description.size() <= 500
+        && data.description.toUtf8().size() <= 2000
+        && data.capturedAt is timestamp && data.capturedAt >= timestamp.date(1970, 1, 1)
+        && data.capturedAt <= request.time + duration.value(24, 'h')
+        && data.createdAt == request.time
+        && data.status == 'Dilaporkan';
+    }
+
+    match /reports/{reportId} {
+      // A first transaction must be able to read its own missing document.
+      // Other users cannot probe this ID, even when the document is missing.
+      allow get: if ownsId(reportId)
+        && (resource == null || resource.data.uid == request.auth.uid);
+      allow create: if ownsId(reportId) && validReport(request.resource.data, reportId);
+    }
+  }
+}

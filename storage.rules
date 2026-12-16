@@ -1,0 +1,18 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /reports/{uid}/{reportId}/before.jpg {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid
+          && reportId.size() == uid.size() + 21
+          && reportId[0:uid.size() + 1] == uid + '_'
+          && reportId[uid.size() + 1:].matches('[a-zA-Z0-9]{20}');
+      }
+
+      allow get: if isOwner();
+      allow create: if isOwner() && resource == null
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size > 0 && request.resource.size <= 1024 * 1024;
+    }
+  }
+}

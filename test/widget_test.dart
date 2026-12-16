@@ -4,13 +4,14 @@ import 'package:reresik/main.dart';
 import 'package:reresik/src/auth/auth_service.dart';
 
 import 'support/fake_auth_service.dart';
+import 'support/fake_report_services.dart';
 
 Future<void> _openApp(WidgetTester tester) async {
   final auth = FakeAuthService(
     const ReresikUser(uid: 'member', email: 'user@example.test'),
   );
   addTearDown(auth.dispose);
-  await tester.pumpWidget(MyApp(auth: auth));
+  await tester.pumpWidget(MyApp(auth: auth, reports: fakeReportServices()));
   await tester.pumpAndSettle();
 }
 
@@ -46,6 +47,7 @@ void main() {
       tester.getCenter(find.byIcon(Icons.add_a_photo_outlined)),
     );
     expect(find.text('Buat laporan'), findsNothing);
+    expect(find.text('Buka kamera'), findsOneWidget);
   });
 
   testWidgets('Indikator bergeser sementara ikon dan label tetap', (

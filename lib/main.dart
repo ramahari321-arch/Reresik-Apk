@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'src/auth/auth_bootstrap.dart';
 import 'src/auth/auth_gate.dart';
 import 'src/auth/auth_service.dart';
+import 'src/report/report.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    runApp(MyApp(auth: await initializeAuth()));
+    final services = await initializeFirebase();
+    runApp(MyApp(auth: services.auth, reports: services.reports));
   } on AuthFailure catch (error) {
     runApp(MyApp(setupMessage: error.message));
   } catch (_) {
@@ -18,9 +20,10 @@ Future<void> main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.auth, this.setupMessage});
+  const MyApp({super.key, this.auth, this.reports, this.setupMessage});
 
   final AuthService? auth;
+  final ReportServices? reports;
   final String? setupMessage;
 
   @override
@@ -33,7 +36,7 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF23663E)),
       ),
       home: service != null
-          ? AuthGate(auth: service)
+          ? AuthGate(auth: service, reports: reports)
           : Scaffold(
               appBar: AppBar(title: const Text('Reresik')),
               body: Center(
