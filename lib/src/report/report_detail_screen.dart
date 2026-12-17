@@ -5,6 +5,7 @@ import 'package:image/image.dart' show JpegDecoder;
 import 'package:material_ui/material_ui.dart';
 
 import '../sharing/report_sharing_section.dart';
+import '../sharing/work_party_enrollment.dart';
 import 'report.dart';
 import 'report_work_party_section.dart';
 
@@ -15,12 +16,14 @@ class ReportDetailScreen extends StatefulWidget {
     required this.reportId,
     required this.repository,
     this.sharing,
+    this.enrollments,
   });
 
   final String uid;
   final String reportId;
   final ReportRepository repository;
   final ReportSharingState Function()? sharing;
+  final WorkPartyEnrollmentRepository? enrollments;
 
   @override
   State<ReportDetailScreen> createState() => _ReportDetailScreenState();
@@ -172,7 +175,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 report.status == actionInProgressStatus)
               if (report.action case final action?) ...[
                 const SizedBox(height: 8),
-                ReportSharingSection(state: widget.sharing!(), action: action),
+                ReportSharingSection(
+                  state: widget.sharing!(),
+                  action: action,
+                  enrollments: widget.enrollments,
+                ),
               ],
             const SizedBox(height: 16),
             if (_loadingPhoto)

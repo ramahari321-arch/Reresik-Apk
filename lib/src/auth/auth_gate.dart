@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../navigation/reresik_shell.dart';
 import '../report/report.dart';
+import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_screen.dart';
 import 'auth_service.dart';
@@ -12,6 +13,7 @@ class AuthGate extends StatefulWidget {
     required this.auth,
     required this.reports,
     required this.listings,
+    this.enrollments,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -19,6 +21,7 @@ class AuthGate extends StatefulWidget {
   final AuthService auth;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
+  final WorkPartyEnrollmentRepository? enrollments;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -56,6 +59,7 @@ class _AuthGateState extends State<AuthGate> {
             uid: user.uid,
             reports: widget.reports,
             listings: widget.listings,
+            enrollments: widget.enrollments,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
           );

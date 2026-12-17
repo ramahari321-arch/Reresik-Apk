@@ -8,6 +8,7 @@ import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
 import 'package:reresik/src/sharing/report_sharing_section.dart';
+import 'package:reresik/src/sharing/work_party_enrollment.dart';
 import 'package:reresik/src/sharing/work_party_feed.dart';
 import 'package:reresik/src/sharing/work_party_listing.dart';
 import 'package:reresik/src/sharing/work_party_link.dart';
@@ -93,6 +94,63 @@ class _Listings implements WorkPartyListingRepository {
       onWithdraw!(listingId);
 }
 
+class _Enrollments implements WorkPartyEnrollmentRepository {
+  WorkPartyEnrollment? enrollment;
+  final receipts = <String, WorkPartyRegistration>{};
+  final joins = <(String, String)>[];
+  final activations = <(String, String, String)>[];
+  final points = <String>[];
+  final pages = <(String, WorkPartyRegistrationCursor?)>[];
+  Future<WorkPartyEnrollment?> Function(String)? onGetEnrollment;
+  Future<WorkPartyRegistration> Function(String, String)? onJoin;
+  Future<WorkPartyRegistration?> Function(String)? onGetRegistration;
+  Future<String> Function()? onPoint;
+  WorkPartyRegistrationPage Function(String, WorkPartyRegistrationCursor?)?
+  onList;
+
+  @override
+  Future<WorkPartyEnrollment?> getEnrollment(String id) async =>
+      onGetEnrollment == null ? enrollment : onGetEnrollment!(id);
+
+  @override
+  Future<WorkPartyRegistration?> getRegistration(String uid, String id) async =>
+      onGetRegistration == null ? receipts[uid] : onGetRegistration!(uid);
+
+  @override
+  Future<String> getMeetingPoint(String id) async {
+    points.add(id);
+    return await onPoint?.call() ?? _action.meetingPoint;
+  }
+
+  @override
+  Future<WorkPartyRegistrationPage> listOwnRegistrations(
+    String uid, {
+    WorkPartyRegistrationCursor? after,
+  }) async {
+    pages.add((uid, after));
+    return onList?.call(uid, after) ??
+        WorkPartyRegistrationPage([?receipts[uid]]);
+  }
+
+  @override
+  Future<WorkPartyEnrollment> activate(
+    String uid,
+    String reportId,
+    String id,
+  ) async {
+    activations.add((uid, reportId, id));
+    return enrollment = WorkPartyEnrollment(_action.volunteerQuota, 0);
+  }
+
+  @override
+  Future<WorkPartyRegistration> join(String uid, String id) {
+    joins.add((uid, id));
+    return onJoin!(uid, id);
+  }
+}
+
+class _RegistrationCursor implements WorkPartyRegistrationCursor {}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -100,6 +158,380 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'Aksi Saya keeps reports default and offers joined work parties',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(MyApp(auth: auth));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Aksi Saya'));
+      expect(find.text('Laporan Saya'), findsOneWidget);
+      expect(find.text('Aksi Diikuti'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Owner must review activation before sharing quota or point', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(_owner);
+    addTearDown(auth.dispose);
+    final reports = FakeReportRepository()
+      ..onList = ((_, _) async => ReportPage([_report]))
+      ..onGet = ((_, _) async => _report)
+      ..onPhoto = ((_, _) async => throw StateError('missing photo'));
+    final listings = _Listings()
+      ..onCheck = () async => WorkPartyPublication(_id, _listing);
+    final enrollments = _Enrollments();
+    await tester.pumpWidget(
+      MyApp(
+        auth: auth,
+        reports: fakeReportServices(repository: reports),
+        listings: listings,
+        enrollments: enrollments,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Aksi Saya'));
+    await _tap(tester, find.text('Plastik'));
+    expect(enrollments.activations, isEmpty);
+    await _tap(tester, find.text('Buka pendaftaran'));
+    expect(enrollments.activations, isEmpty);
+    expect(
+      find.textContaining('Hanya peserta terdaftar dapat melihat titik temu.'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Konfirmasi buka pendaftaran'));
+    expect(enrollments.activations, [(_owner.uid, _report.id, _id)]);
+    expect(enrollments.points, isEmpty);
+    expect(listings.candidates, isEmpty);
+    expect(find.text('Pendaftaran dibuka · Relawan: 0 / 37'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Link, login, legacy listing and refresh never join; lost reply is checked',
+    (tester) async {
+      final auth = FakeAuthService();
+      addTearDown(auth.dispose);
+      final reports = FakeReportRepository();
+      final listings = _Listings()..onGet = (_) async => _listing;
+      final enrollments = _Enrollments();
+      final reply = Completer<WorkPartyRegistration>();
+      enrollments.onJoin = (_, _) => reply.future;
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          reports: fakeReportServices(repository: reports),
+          listings: listings,
+          enrollments: enrollments,
+          initialListingId: _id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(listings.reads, isEmpty);
+      auth.setUser(_viewer);
+      await tester.pumpAndSettle();
+      expect(find.text('Pendaftaran belum dibuka.'), findsOneWidget);
+      expect(find.text('Gabung'), findsNothing);
+      enrollments.enrollment = const WorkPartyEnrollment(2, 0);
+      await _tap(tester, find.text('Segarkan aksi'));
+      expect(find.text('Relawan: 0 / 2'), findsOneWidget);
+      expect(enrollments.joins, isEmpty);
+      expect(enrollments.points, isEmpty);
+      await tester.tap(find.text('Gabung'));
+      await tester.tap(find.text('Gabung'));
+      await tester.pump();
+      expect(enrollments.joins, [(_viewer.uid, _id)]);
+      expect(find.text('Sudah bergabung'), findsNothing);
+      reply.completeError(WorkPartyEnrollmentFailure.unconfirmed);
+      await tester.pumpAndSettle();
+      expect(find.text('Coba gabung lagi'), findsOneWidget);
+      expect(find.text('Sudah bergabung'), findsNothing);
+      expect(enrollments.points, isEmpty);
+      enrollments.receipts[_viewer.uid] = WorkPartyRegistration(
+        _listing,
+        DateTime.now(),
+      );
+      enrollments.enrollment = const WorkPartyEnrollment(2, 1);
+      await _tap(tester, find.text('Periksa pendaftaran di server'));
+      expect(enrollments.joins, [(_viewer.uid, _id)]);
+      expect(find.text('Sudah bergabung'), findsOneWidget);
+      expect(find.text('Titik temu: Titik temu privat'), findsOneWidget);
+      expect(find.text('Relawan: 1 / 2'), findsOneWidget);
+      expect(reports.listCalls, isEmpty);
+      expect(reports.detailCalls, isEmpty);
+      expect(reports.photoCalls, isEmpty);
+    },
+  );
+
+  testWidgets('Full and withdrawn joins recover on server refresh', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(_viewer);
+    addTearDown(auth.dispose);
+    final listings = _Listings()..onGet = (_) async => _listing;
+    final enrollments = _Enrollments()
+      ..enrollment = const WorkPartyEnrollment(2, 1)
+      ..onJoin = ((_, _) async => throw WorkPartyEnrollmentFailure.full);
+    await tester.pumpWidget(
+      MyApp(
+        auth: auth,
+        listings: listings,
+        enrollments: enrollments,
+        initialListingId: _id,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Gabung'));
+    expect(find.text('Kuota relawan penuh.'), findsOneWidget);
+    expect(find.text('Relawan: 2 / 2'), findsOneWidget);
+    expect(find.text('Gabung'), findsNothing);
+    expect(enrollments.points, isEmpty);
+    await _tap(tester, find.text('Segarkan aksi'));
+    enrollments.onJoin = (_, _) async {
+      listings.onGet = (_) async => null;
+      throw WorkPartyEnrollmentFailure.unavailable;
+    };
+    await _tap(tester, find.text('Gabung'));
+    expect(find.text('Pendaftaran sudah tidak tersedia.'), findsOneWidget);
+    expect(find.textContaining('Relawan:'), findsNothing);
+    await _tap(tester, find.text('Segarkan aksi'));
+    expect(find.text('Aksi terbuka tidak tersedia.'), findsOneWidget);
+    expect(enrollments.joins, [(_viewer.uid, _id), (_viewer.uid, _id)]);
+  });
+
+  testWidgets(
+    'Confirmed M9 summary stays visible while registration is pending',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final registration = Completer<WorkPartyRegistration?>();
+      final enrollments = _Enrollments()
+        ..enrollment = const WorkPartyEnrollment(2, 0)
+        ..onGetRegistration = (_) => registration.future;
+      final listings = _Listings()..onGet = (_) async => _listing;
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          listings: listings,
+          enrollments: enrollments,
+          initialListingId: _id,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(_listing.schedule), findsOneWidget);
+      expect(find.text('Gabung'), findsNothing);
+      expect(find.text('Pendaftaran belum dibuka.'), findsNothing);
+      final refresh = find.widgetWithText(OutlinedButton, 'Segarkan aksi');
+      expect(tester.widget<OutlinedButton>(refresh).onPressed, isNull);
+      expect(listings.reads, [_id]);
+
+      registration.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.text(_listing.schedule), findsOneWidget);
+      expect(find.text('Relawan: 0 / 2'), findsOneWidget);
+      expect(find.text('Gabung'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(refresh).onPressed, isNotNull);
+      expect(enrollments.joins, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Confirmed member schedule stays visible while point is pending',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final point = Completer<String>();
+      final enrollments = _Enrollments()..onPoint = () => point.future;
+      enrollments.receipts[_viewer.uid] = WorkPartyRegistration(
+        _listing,
+        DateTime.now(),
+      );
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          listings: _Listings()..onGet = (_) async => _listing,
+          enrollments: enrollments,
+          initialListingId: _id,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(enrollments.points, [_id]);
+      expect(find.text(_listing.schedule), findsOneWidget);
+      expect(find.text('Sudah bergabung'), findsOneWidget);
+      expect(find.textContaining('Titik temu:'), findsNothing);
+      expect(find.text('Gabung'), findsNothing);
+
+      point.complete('Balai warga');
+      await tester.pumpAndSettle();
+      expect(find.text('Titik temu: Balai warga'), findsOneWidget);
+      expect(find.text('Gabung'), findsNothing);
+    },
+  );
+
+  testWidgets('Public summary expires while enrollment read is pending', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(_viewer);
+    addTearDown(auth.dispose);
+    final listing = WorkPartyListing(
+      id: _id,
+      scheduledAt: DateTime.now().add(const Duration(seconds: 10)),
+      timeZone: _listing.timeZone,
+      area: _listing.area,
+    );
+    final enrollment = Completer<WorkPartyEnrollment?>();
+    final reads = <String>[];
+    final enrollments = _Enrollments()
+      ..onGetEnrollment = (id) {
+        reads.add(id);
+        return enrollment.future;
+      };
+    await tester.pumpWidget(
+      MyApp(
+        auth: auth,
+        listings: _Listings()..onGet = (_) async => listing,
+        enrollments: enrollments,
+        initialListingId: _id,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(reads, [_id]);
+    expect(find.text(listing.schedule), findsOneWidget);
+    expect(find.text('Gabung'), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text(listing.schedule), findsNothing);
+
+    enrollment.complete(const WorkPartyEnrollment(2, 0));
+    await tester.pumpAndSettle();
+    expect(find.text(listing.schedule), findsNothing);
+    expect(find.text('Aksi terbuka tidak tersedia.'), findsOneWidget);
+    expect(find.text('Gabung'), findsNothing);
+  });
+
+  testWidgets(
+    'M9 summary survives failed registration read and keeps join closed',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final enrollments = _Enrollments()
+        ..onGetRegistration = ((_) async =>
+            throw WorkPartyEnrollmentFailure.unconfirmed)
+        ..enrollment = const WorkPartyEnrollment(2, 0);
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          listings: _Listings()..onGet = (_) async => _listing,
+          enrollments: enrollments,
+          initialListingId: _id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(_listing.schedule), findsOneWidget);
+      expect(
+        find.text('Pendaftaran belum dapat diperiksa di server.'),
+        findsOneWidget,
+      );
+      expect(find.text('Gabung'), findsNothing);
+      expect(enrollments.points, isEmpty);
+      enrollments.onGetRegistration = null;
+      await _tap(tester, find.text('Segarkan aksi'));
+      expect(find.text('Gabung'), findsOneWidget);
+      expect(enrollments.joins, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Withdrawn receipt remains in Aksi Diikuti; late point stays with old UID',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final reports = FakeReportRepository();
+      final listings = _Listings()..onGet = (_) async => null;
+      final cursor = _RegistrationCursor();
+      final point = Completer<String>();
+      final receipt = WorkPartyRegistration(_listing, DateTime.now());
+      final enrollments = _Enrollments()
+        ..onList = (uid, after) => WorkPartyRegistrationPage([
+          if (uid == _viewer.uid && after == null) receipt,
+        ], next: uid == _viewer.uid && after == null ? cursor : null);
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          reports: fakeReportServices(repository: reports),
+          listings: listings,
+          enrollments: enrollments,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Aksi Saya'));
+      expect(enrollments.pages, isEmpty);
+      expect(reports.listCalls, [(uid: _viewer.uid, after: null)]);
+      await _tap(tester, find.text('Aksi Diikuti'));
+      await _tap(tester, find.text('Muat lebih banyak'));
+      expect(enrollments.pages, [(_viewer.uid, null), (_viewer.uid, cursor)]);
+      expect(enrollments.points, isEmpty);
+      await _tap(tester, find.text(_listing.area.label));
+      expect(find.text('Titik temu: Titik temu privat'), findsOneWidget);
+      await _tap(tester, find.text('Kembali ke Aksi Diikuti'));
+      enrollments.onPoint = () => point.future;
+      await tester.tap(find.text(_listing.area.label));
+      await tester.pump();
+      expect(enrollments.points, [_id, _id]);
+      expect(find.text(_listing.schedule), findsOneWidget);
+      auth.setUser(_owner);
+      await tester.pumpAndSettle();
+      point.complete('Titik temu akun lama');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Titik temu akun lama'), findsNothing);
+      await _tap(tester, find.text('Aksi Saya'));
+      await _tap(tester, find.text('Aksi Diikuti'));
+      expect(find.text('Belum ada aksi yang diikuti.'), findsOneWidget);
+      expect(enrollments.pages.last, (_owner.uid, null));
+      expect(listings.reads, isEmpty);
+      expect(reports.detailCalls, isEmpty);
+      expect(reports.photoCalls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Late join result after account change cannot fetch meeting point',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final reply = Completer<WorkPartyRegistration>();
+      final listings = _Listings()..onGet = (_) async => _listing;
+      final enrollments = _Enrollments()
+        ..enrollment = const WorkPartyEnrollment(2, 0)
+        ..onJoin = (_, _) => reply.future;
+      await tester.pumpWidget(
+        MyApp(
+          auth: auth,
+          listings: listings,
+          enrollments: enrollments,
+          initialListingId: _id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gabung'));
+      await tester.pump();
+      auth.setUser(_owner);
+      await tester.pumpAndSettle();
+      reply.complete(WorkPartyRegistration(_listing, DateTime.now()));
+      await tester.pumpAndSettle();
+      expect(enrollments.joins, [(_viewer.uid, _id)]);
+      expect(enrollments.points, isEmpty);
+      expect(find.text('Sudah bergabung'), findsNothing);
+      expect(find.text('Gabung'), findsOneWidget);
+    },
+  );
+
   test(
     'URL validates exactly one strict listing ID and preserves app path',
     () {

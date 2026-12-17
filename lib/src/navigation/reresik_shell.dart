@@ -8,7 +8,9 @@ import '../report/my_reports_screen.dart';
 import '../report/report.dart';
 import '../report/report_detail_screen.dart';
 import '../report/report_screen.dart';
+import '../sharing/my_joined_work_parties.dart';
 import '../sharing/report_sharing_section.dart';
+import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_feed.dart';
 import '../sharing/work_party_listing.dart';
 
@@ -32,6 +34,7 @@ class ReresikShell extends StatefulWidget {
     required this.uid,
     this.reports,
     required this.listings,
+    this.enrollments,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -40,6 +43,7 @@ class ReresikShell extends StatefulWidget {
   final String uid;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
+  final WorkPartyEnrollmentRepository? enrollments;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -51,6 +55,7 @@ class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
   String? _detailId;
   bool _mapVisited = false;
+  bool _showJoined = false;
   final _sharing = <String, ReportSharingState>{};
 
   @override
@@ -58,6 +63,10 @@ class _ReresikShellState extends State<ReresikShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uid != widget.uid || oldWidget.listings != widget.listings) {
       _disposeSharing();
+    }
+    if (oldWidget.uid != widget.uid) {
+      _detailId = null;
+      _showJoined = false;
     }
   }
 
@@ -80,6 +89,7 @@ class _ReresikShellState extends State<ReresikShell> {
     setState(() {
       _section = section;
       _detailId = null;
+      _showJoined = false;
       if (section == _Section.map) _mapVisited = true;
     });
   }
@@ -89,6 +99,7 @@ class _ReresikShellState extends State<ReresikShell> {
     setState(() {
       _section = from;
       _detailId = id;
+      _showJoined = false;
     });
   }
 
@@ -183,6 +194,7 @@ class _ReresikShellState extends State<ReresikShell> {
         uid: widget.uid,
         reportId: id,
         repository: repository,
+        enrollments: widget.enrollments,
         sharing: listings == null
             ? null
             : () => _sharing.putIfAbsent(
@@ -192,17 +204,28 @@ class _ReresikShellState extends State<ReresikShell> {
       );
     }
     if (_section == _Section.activities) {
+      if (_showJoined) {
+        return MyJoinedWorkParties(
+          key: ValueKey((widget.uid, widget.enrollments)),
+          uid: widget.uid,
+          repository: widget.enrollments,
+          onOpenReports: () => setState(() => _showJoined = false),
+        );
+      }
       return MyReportsScreen(
         key: ValueKey((widget.uid, repository)),
         uid: widget.uid,
         repository: repository,
         onOpenReport: _openReport,
+        onOpenJoined: () => setState(() => _showJoined = true),
       );
     }
     if (widget.listingId case final listingId? when _section == _Section.home) {
       return WorkPartyListingDetail(
-        key: ValueKey((widget.uid, listings, listingId)),
+        key: ValueKey((widget.uid, listings, widget.enrollments, listingId)),
         repository: listings,
+        enrollments: widget.enrollments,
+        uid: widget.uid,
         id: listingId,
       );
     }

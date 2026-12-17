@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../report/work_party_action.dart';
+import 'report_enrollment_section.dart';
+import 'work_party_enrollment.dart';
 import 'work_party_link.dart';
 import 'work_party_listing.dart';
 
@@ -121,10 +123,12 @@ class ReportSharingSection extends StatefulWidget {
     super.key,
     required this.state,
     required this.action,
+    this.enrollments,
   });
 
   final ReportSharingState state;
   final WorkPartyAction action;
+  final WorkPartyEnrollmentRepository? enrollments;
 
   @override
   State<ReportSharingSection> createState() => _ReportSharingSectionState();
@@ -210,6 +214,19 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
           ] else if (publication != null) ...[
             if (publication.listing case final listing?) ...[
               Text('Aksi terbuka dibagikan: ${listing.area.label}'),
+              if (widget.enrollments case final repository?)
+                ReportEnrollmentSection(
+                  key: ValueKey((
+                    _state.uid,
+                    _state.reportId,
+                    repository,
+                    listing.id,
+                  )),
+                  repository: repository,
+                  uid: _state.uid,
+                  reportId: _state.reportId,
+                  listing: listing,
+                ),
               if (currentWorkPartyUri() case final uri?) ...[
                 OutlinedButton(
                   onPressed: () => _copy(uri, listing.id),
@@ -229,7 +246,8 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                 const Text(
                   'Aksi akan hilang dari daftar dan tautan. Aksi ini tidak dapat '
                   'dibagikan lagi. Informasi yang sudah disalin orang lain '
-                  'tidak dapat ditarik.',
+                  'tidak dapat ditarik. Menarik aksi menutup pendaftaran baru '
+                  'tanpa membatalkan jadwal peserta terdaftar.',
                 ),
                 FilledButton(
                   onPressed: _confirmWithdraw,

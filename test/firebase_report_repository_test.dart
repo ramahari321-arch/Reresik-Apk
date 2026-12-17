@@ -11,7 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reresik/src/report/firebase_report_repository.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/sharing/firebase_work_party_enrollment_repository.dart';
 import 'package:reresik/src/sharing/firebase_work_party_listing_repository.dart';
+import 'package:reresik/src/sharing/work_party_enrollment.dart';
 import 'package:reresik/src/sharing/work_party_listing.dart';
 
 const _uid = 'member';
@@ -63,6 +65,9 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
   final attemptLimits = <int>[];
   final transactionReads = <String>[];
   final serverReads = <({String path, Source source})>[];
+  final queryReads =
+      <({String path, Map<String, dynamic> parameters, Source source})>[];
+  final queryDocuments = <List<platform.DocumentSnapshotPlatform>>[];
   final updates = <({String path, Map<FieldPath, dynamic> fields})>[];
   final sets = <String, Map<String, dynamic>>{};
   final deletes = <String>[];
@@ -120,8 +125,59 @@ class _Collection extends platform.CollectionReferencePlatform {
   _Collection(super.firestore, super.path);
 
   @override
+  Map<String, dynamic> get parameters => {'orderBy': <List<dynamic>>[]};
+
+  @override
   platform.DocumentReferencePlatform doc([String? path]) =>
       firestore.doc('${this.path}/$path');
+
+  @override
+  platform.QueryPlatform orderBy(Iterable<List<dynamic>> orders) => _Query(
+    firestore as _Firestore,
+    path,
+    {...parameters, 'orderBy': orders.toList()},
+  );
+}
+
+class _Query extends platform.QueryPlatform {
+  _Query(this._fake, this.path, Map<String, dynamic> parameters)
+    : super(_fake, parameters);
+
+  final _Firestore _fake;
+  final String path;
+
+  @override
+  bool get isCollectionGroupQuery => false;
+
+  @override
+  platform.QueryPlatform startAfterDocument(
+    List<dynamic> orders,
+    List<dynamic> values,
+  ) => _Query(_fake, path, {
+    ...parameters,
+    'orderBy': orders,
+    'startAfter': values,
+  });
+
+  @override
+  platform.QueryPlatform limit(int limit) =>
+      _Query(_fake, path, {...parameters, 'limit': limit});
+
+  @override
+  Future<platform.QuerySnapshotPlatform> get([
+    GetOptions options = const GetOptions(),
+  ]) async {
+    _fake.queryReads.add((
+      path: path,
+      parameters: parameters,
+      source: options.source,
+    ));
+    return platform.QuerySnapshotPlatform(
+      _fake.queryDocuments.removeAt(0),
+      [],
+      platform.SnapshotMetadataPlatform(false, false),
+    );
+  }
 }
 
 class _Document extends platform.DocumentReferencePlatform {
@@ -201,6 +257,7 @@ void main() {
   late _Firestore firestore;
   late FirebaseReportRepository repository;
   late FirebaseWorkPartyListingRepository listings;
+  late FirebaseWorkPartyEnrollmentRepository enrollments;
   var databaseNumber = 0;
 
   setUpAll(() async => app = await Firebase.initializeApp());
@@ -218,6 +275,7 @@ void main() {
       FirebaseStorage.instanceFor(app: app, bucket: 'fake-test-bucket'),
     );
     listings = FirebaseWorkPartyListingRepository(database);
+    enrollments = FirebaseWorkPartyEnrollmentRepository(database);
   });
 
   test(
@@ -438,6 +496,243 @@ void main() {
         );
         firestore.serverErrors.clear();
         expect(await listings.get(listingId), isNull);
+      },
+    );
+  });
+
+  group('Work party enrollment', () {
+    const id = 'ABCDEFGHIJKLMNOP1234';
+    const listingPath = 'workPartyListings/$id';
+    const quotaPath = 'workPartyEnrollments/$id';
+    const pointPath = 'workPartyMeetingPoints/$id';
+    const receiptPath = 'users/$_uid/workPartyRegistrations/$id';
+    final at = Timestamp(1800000000, 123456789);
+    final projection = {
+      'scheduledAt': at,
+      'timeZone': 'WITA',
+      'areaCode': 'sleman',
+    };
+    final receipt = {
+      ...projection,
+      'joinedAt': Timestamp(1700000000, 123456000),
+    };
+    const quota = {'volunteerQuota': 12, 'volunteerCount': 0};
+    const full = {'volunteerQuota': 12, 'volunteerCount': 12};
+
+    setUp(() {
+      firestore.transactionDocuments.addAll({
+        _path: {..._document(meetingPoint: 'Balai warga'), 'listingId': id},
+        listingPath: projection,
+        quotaPath: quota,
+        receiptPath: null,
+      });
+      firestore.serverDocuments.addAll({
+        listingPath: projection,
+        quotaPath: quota,
+        receiptPath: receipt,
+      });
+    });
+
+    test(
+      'Activation confirms a lost ACK with no private link or point read',
+      () async {
+        firestore.transactionDocuments[quotaPath] = null;
+        firestore.commitErrors.add('unavailable');
+
+        final result = await enrollments.activate(_uid, _id, id);
+
+        expect((result.quota, result.count), (12, 0));
+        expect(firestore.attemptLimits, [1]);
+        expect(firestore.transactionReads, [_path, listingPath, quotaPath]);
+        expect(firestore.sets, {
+          quotaPath: quota,
+          pointPath: {'meetingPoint': 'Balai warga'},
+        });
+        expect(firestore.updates, isEmpty);
+        expect(firestore.serverReads, [
+          (path: listingPath, source: Source.server),
+          (path: quotaPath, source: Source.server),
+        ]);
+      },
+    );
+
+    test(
+      'Activation retries existing enrollment without resetting count',
+      () async {
+        firestore.transactionDocuments[quotaPath] = full;
+        firestore.serverDocuments[quotaPath] = full;
+
+        expect((await enrollments.activate(_uid, _id, id)).isFull, isTrue);
+        expect(firestore.sets, isEmpty);
+        expect(firestore.updates, isEmpty);
+      },
+    );
+
+    test(
+      'Public enrollment cannot confirm activation for a mismatched owner',
+      () async {
+        await expectLater(
+          enrollments.activate('another', _id, id),
+          throwsA(WorkPartyEnrollmentFailure.rejected),
+        );
+        expect(firestore.transactionReads, [_path]);
+        expect(firestore.serverReads, isEmpty);
+        expect(firestore.sets, isEmpty);
+      },
+    );
+
+    test('Active legacy quota absence must be server-confirmed', () async {
+      firestore.serverDocuments[quotaPath] = null;
+      expect(await enrollments.getEnrollment(id), isNull);
+      firestore.pendingPaths.add(quotaPath);
+      await expectLater(
+        enrollments.getEnrollment(id),
+        throwsA(WorkPartyEnrollmentFailure.unconfirmed),
+      );
+      firestore.pendingPaths.clear();
+      firestore.cachedPaths.add(quotaPath);
+      await expectLater(
+        enrollments.getEnrollment(id),
+        throwsA(WorkPartyEnrollmentFailure.unconfirmed),
+      );
+      firestore.cachedPaths.clear();
+      firestore.serverDocuments[listingPath] = null;
+      firestore.serverErrors[quotaPath] = 'permission-denied';
+      await expectLater(
+        enrollments.getEnrollment(id),
+        throwsA(WorkPartyEnrollmentFailure.unavailable),
+      );
+    });
+
+    test('Join uses exact raw timestamp, one increment and one attempt after lost ACK', () async {
+      firestore.commitErrors.addAll(['unavailable', 'permission-denied']);
+
+      final result = await enrollments.join(_uid, id);
+
+      expect(result.listing.area, WorkPartyArea.sleman);
+      expect(firestore.attemptLimits, [1]);
+      expect(firestore.transactionReads, [receiptPath, listingPath, quotaPath]);
+      final update = firestore.updates.single;
+      expect(update.path, quotaPath);
+      expect(update.fields, {
+        FieldPath(const ['volunteerCount']): 1,
+      });
+      expect(firestore.sets.keys, [receiptPath]);
+      final written = firestore.sets[receiptPath]!;
+      expect(written.keys, receipt.keys);
+      expect(identical(written['scheduledAt'], at), isTrue);
+      expect(written['timeZone'], 'WITA');
+      expect(written['areaCode'], 'sleman');
+      expect(written['joinedAt'], isA<FieldValue>());
+      expect(firestore.serverReads, [
+        (path: receiptPath, source: Source.server),
+      ]);
+    });
+
+    test(
+      'Retry after withdrawal checks owned receipt without writing a duplicate',
+      () async {
+        firestore.transactionDocuments[receiptPath] = receipt;
+        firestore.transactionDocuments[listingPath] = null;
+        firestore.serverDocuments[listingPath] = null;
+
+        expect((await enrollments.join(_uid, id)).listing.id, id);
+        expect(firestore.transactionReads, [receiptPath]);
+        expect(firestore.updates, isEmpty);
+        expect(firestore.sets, isEmpty);
+      },
+    );
+
+    test('Unknown outcome stays unknown with pending receipt or no proof of commit', () async {
+      firestore.commitErrors.add('unavailable');
+      firestore.pendingPaths.add(receiptPath);
+      await expectLater(
+        enrollments.join(_uid, id),
+        throwsA(WorkPartyEnrollmentFailure.unconfirmed),
+      );
+      firestore.pendingPaths.clear();
+      firestore.serverDocuments[receiptPath] = null;
+      firestore.commitErrors.add('aborted');
+      await expectLater(
+        enrollments.join(_uid, id),
+        throwsA(WorkPartyEnrollmentFailure.unconfirmed),
+      );
+      expect(firestore.attemptLimits, [1, 1]);
+      expect(firestore.sets.keys, [receiptPath]);
+    });
+
+    test(
+      'Server confirms last seat lost or listing withdrawn after a conflict',
+      () async {
+        firestore.serverDocuments[receiptPath] = null;
+        firestore.serverDocuments[quotaPath] = full;
+        firestore.commitErrors.add('aborted');
+        await expectLater(
+          enrollments.join(_uid, id),
+          throwsA(WorkPartyEnrollmentFailure.full),
+        );
+        firestore.serverDocuments[listingPath] = null;
+        firestore.commitErrors.add('permission-denied');
+        await expectLater(
+          enrollments.join(_uid, id),
+          throwsA(WorkPartyEnrollmentFailure.unavailable),
+        );
+        expect(firestore.attemptLimits, [1, 1]);
+        expect(
+          firestore.serverReads.every((read) => read.source == Source.server),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'Own pages use 21 ordered results and cursor survives equal timestamps',
+      () async {
+        const path = 'users/$_uid/workPartyRegistrations';
+        String idAt(int index) => index.toString().padLeft(20, 'a');
+        final docs = [
+          for (var index = 21; index >= 1; index--)
+            firestore.snapshot('$path/${idAt(index)}', receipt),
+        ];
+        firestore.queryDocuments.addAll([
+          docs,
+          [docs.last],
+        ]);
+
+        final first = await enrollments.listOwnRegistrations(_uid);
+        expect(first.registrations, hasLength(20));
+        expect(first.registrations.last.listing.id, idAt(2));
+        expect(first.next, isNotNull);
+        await expectLater(
+          enrollments.listOwnRegistrations('another', after: first.next),
+          throwsArgumentError,
+        );
+        final second = await enrollments.listOwnRegistrations(
+          _uid,
+          after: first.next,
+        );
+        expect(second.registrations.single.listing.id, idAt(1));
+        expect(second.next, isNull);
+        expect(firestore.queryReads.map((read) => read.path), [path, path]);
+        expect(firestore.queryReads.map((read) => read.source), [
+          Source.server,
+          Source.server,
+        ]);
+        expect(firestore.queryReads.map((read) => read.parameters['limit']), [
+          21,
+          21,
+        ]);
+        expect(firestore.queryReads.first.parameters['orderBy'], [
+          [
+            FieldPath(const ['scheduledAt']),
+            true,
+          ],
+        ]);
+        expect(firestore.queryReads.last.parameters['startAfter'], [
+          at,
+          idAt(2),
+        ]);
+        expect(firestore.serverReads, isEmpty);
       },
     );
   });

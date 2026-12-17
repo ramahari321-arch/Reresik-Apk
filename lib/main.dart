@@ -4,6 +4,7 @@ import 'src/auth/auth_bootstrap.dart';
 import 'src/auth/auth_gate.dart';
 import 'src/auth/auth_service.dart';
 import 'src/report/report.dart';
+import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
 import 'src/sharing/work_party_listing.dart';
 
@@ -17,6 +18,7 @@ Future<void> main() async {
         auth: services.auth,
         reports: services.reports,
         listings: services.listings,
+        enrollments: services.enrollments,
         initialListingId: uri == null ? null : workPartyListingIdFromUri(uri),
       ),
     );
@@ -35,6 +37,7 @@ class MyApp extends StatefulWidget {
     this.auth,
     this.reports,
     this.listings,
+    this.enrollments,
     this.initialListingId,
     this.setupMessage,
   });
@@ -42,6 +45,7 @@ class MyApp extends StatefulWidget {
   final AuthService? auth;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
+  final WorkPartyEnrollmentRepository? enrollments;
   final String? initialListingId;
   final String? setupMessage;
 
@@ -92,6 +96,7 @@ class _MyAppState extends State<MyApp> {
               auth: service,
               reports: widget.reports,
               listings: widget.listings,
+              enrollments: widget.enrollments,
               listingId: _listingId,
               onSelectListing: _selectListing,
             )

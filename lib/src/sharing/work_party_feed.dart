@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'work_party_enrollment.dart';
 import 'work_party_listing.dart';
 
 class WorkPartyFeed extends StatefulWidget {
@@ -113,10 +114,14 @@ class WorkPartyListingDetail extends StatefulWidget {
     super.key,
     required this.repository,
     required this.id,
+    this.enrollments,
+    this.uid,
   });
 
   final WorkPartyListingRepository? repository;
   final String id;
+  final WorkPartyEnrollmentRepository? enrollments;
+  final String? uid;
 
   @override
   State<WorkPartyListingDetail> createState() => _WorkPartyListingDetailState();
@@ -124,9 +129,16 @@ class WorkPartyListingDetail extends StatefulWidget {
 
 class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
   WorkPartyListing? _listing;
+  WorkPartyRegistration? _registration;
+  WorkPartyEnrollment? _enrollment;
+  String? _meetingPoint;
+  String? _message;
   Timer? _expiration;
   bool _loading = false;
   bool _failed = false;
+  bool _registrationCheckFailed = false;
+  bool _enrollmentCheckFailed = false;
+  bool _joinUnconfirmed = false;
 
   @override
   void initState() {
@@ -145,9 +157,34 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
     _expiration?.cancel();
     setState(() {
       _listing = null;
+      _registration = null;
+      _enrollment = null;
+      _meetingPoint = null;
+      _message = null;
       _loading = true;
       _failed = false;
+      _registrationCheckFailed = false;
+      _enrollmentCheckFailed = false;
     });
+    try {
+      final enrollments = widget.enrollments;
+      final uid = widget.uid;
+      await _loadPublicListing();
+      if (!mounted || enrollments == null || uid == null) return;
+      try {
+        final registration = await enrollments.getRegistration(uid, widget.id);
+        if (!mounted) return;
+        if (registration != null) await _showMember(enrollments, registration);
+      } catch (_) {
+        if (mounted) setState(() => _registrationCheckFailed = true);
+      }
+      if (mounted && _listing != null) await _loadEnrollment(enrollments);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadPublicListing() async {
     try {
       final repository = widget.repository;
       if (repository == null) throw StateError('Layanan aksi tidak tersedia.');
@@ -157,46 +194,186 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
       if (remaining <= Duration.zero) return;
       setState(() => _listing = listing);
       _expiration = Timer(remaining, () {
-        if (mounted) setState(() => _listing = null);
+        if (mounted) {
+          setState(() {
+            _listing = null;
+            _enrollment = null;
+          });
+        }
       });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _loadEnrollment(WorkPartyEnrollmentRepository repository) async {
+    try {
+      final enrollment = await repository.getEnrollment(widget.id);
+      if (mounted && _listing != null) setState(() => _enrollment = enrollment);
+    } on WorkPartyEnrollmentFailure catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (error == WorkPartyEnrollmentFailure.unavailable) {
+          _listing = null;
+        } else {
+          _enrollmentCheckFailed = true;
+        }
+        _enrollment = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _enrollmentCheckFailed = true;
+          _enrollment = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _showMember(
+    WorkPartyEnrollmentRepository repository,
+    WorkPartyRegistration registration,
+  ) async {
+    setState(() {
+      _registration = registration;
+      _joinUnconfirmed = false;
+    });
+    try {
+      final point = await repository.getMeetingPoint(registration.listing.id);
+      if (mounted) setState(() => _meetingPoint = point);
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Titik temu belum dapat dimuat.');
+    }
+  }
+
+  Future<void> _join() async {
+    final repository = widget.enrollments;
+    final uid = widget.uid;
+    final listing = _listing;
+    if (_loading ||
+        _registration != null ||
+        _registrationCheckFailed ||
+        _enrollment?.isFull != false ||
+        repository == null ||
+        uid == null ||
+        listing == null) {
+      return;
+    }
+    if (!listing.scheduledAt.isAfter(DateTime.now())) {
+      await _refresh();
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+    try {
+      final registration = await repository.join(uid, widget.id);
+      if (!mounted) return;
+      await _showMember(repository, registration);
+      if (mounted && _listing != null) await _loadEnrollment(repository);
+    } on WorkPartyEnrollmentFailure catch (error) {
+      if (!mounted) return;
+      setState(() {
+        switch (error) {
+          case WorkPartyEnrollmentFailure.full:
+            if (_enrollment case final enrollment? when _listing != null) {
+              _enrollment = WorkPartyEnrollment(
+                enrollment.quota,
+                enrollment.quota,
+              );
+            }
+            _joinUnconfirmed = false;
+          case WorkPartyEnrollmentFailure.unavailable:
+            _enrollment = null;
+            _listing = null;
+            _joinUnconfirmed = false;
+            _message = 'Pendaftaran sudah tidak tersedia.';
+          case WorkPartyEnrollmentFailure.rejected:
+            _message = 'Server menolak pendaftaran. Periksa jadwal aksi. Inisiator tidak memakai kursi relawan.';
+          case WorkPartyEnrollmentFailure.unconfirmed:
+            _markJoinUnconfirmed();
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(_markJoinUnconfirmed);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  void _markJoinUnconfirmed() {
+    _joinUnconfirmed = true;
+    _message = 'Hasil pendaftaran belum dikonfirmasi. Periksa di server atau coba gabung lagi.';
+  }
+
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      if (_loading)
-        const LinearProgressIndicator(semanticsLabel: 'Memuat aksi terbuka')
-      else ...[
-        if (_listing case final listing?) ...[
+  Widget build(BuildContext context) {
+    final listing = _registration?.listing ?? _listing;
+    final enrollment = _enrollment;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        if (_loading)
+          LinearProgressIndicator(
+            semanticsLabel: listing == null
+                ? 'Memuat aksi terbuka'
+                : 'Memuat detail pendaftaran',
+          ),
+        if (listing != null) ...[
           Text(
             listing.area.label,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
           Text(listing.schedule),
-        ] else
+          if (!_loading && enrollment != null)
+            Text('Relawan: ${enrollment.count} / ${enrollment.quota}'),
+          if (_registration != null) ...[
+            const Text('Sudah bergabung'),
+            if (_meetingPoint case final point?) Text('Titik temu: $point'),
+          ] else if (!_loading) ...[
+            if (_registrationCheckFailed || _enrollmentCheckFailed)
+              const Text('Pendaftaran belum dapat diperiksa di server.')
+            else if (enrollment != null)
+              if (enrollment.isFull)
+                const Text('Kuota relawan penuh.')
+              else
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton(
+                    onPressed: _join,
+                    child: Text(
+                      _joinUnconfirmed ? 'Coba gabung lagi' : 'Gabung',
+                    ),
+                  ),
+                )
+            else if (widget.enrollments != null && _message == null)
+              const Text('Pendaftaran belum dibuka.'),
+          ],
+        ] else if (!_loading)
           Semantics(
             liveRegion: true,
             child: Text(
-              _failed
+              _failed || _registrationCheckFailed
                   ? 'Aksi terbuka tidak dapat dimuat.'
                   : 'Aksi terbuka tidak tersedia.',
             ),
           ),
-      ],
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton(
-          onPressed: _loading ? null : _refresh,
-          child: const Text('Segarkan aksi'),
+        if (_message case final message?)
+          Semantics(liveRegion: true, child: Text(message)),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton(
+            onPressed: _loading ? null : _refresh,
+            child: Text(
+              _joinUnconfirmed
+                  ? 'Periksa pendaftaran di server'
+                  : 'Segarkan aksi',
+            ),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

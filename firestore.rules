@@ -120,5 +120,78 @@ service cloud.firestore {
       allow create: if request.auth != null && validListingId(listingId)
         && createsLinkedPublication(request.resource.data.reportId, listingId);
     }
+
+    function startsEnrollment(listingId, enrollment, meeting) {
+      let listingPath = /databases/$(database)/documents/workPartyListings/$(listingId);
+      let reportId = get(/databases/$(database)/documents/workPartyListingLinks/$(listingId)).data.reportId;
+      let report = get(/databases/$(database)/documents/reports/$(reportId)).data;
+      return ownsId(reportId) && report.uid == request.auth.uid
+        && report.listingId == listingId && report.status == 'Aksi Berjalan'
+        && validWorkParty(report.action)
+        && validListing(get(listingPath).data, report.action) && existsAfter(listingPath)
+        && enrollment == {'volunteerQuota': report.action.volunteerQuota, 'volunteerCount': 0}
+        && enrollment.volunteerQuota is int && enrollment.volunteerCount is int
+        && meeting == {'meetingPoint': report.action.meetingPoint};
+    }
+
+    function joinsWorkParty(listingId, before, after, registration) {
+      let listingPath = /databases/$(database)/documents/workPartyListings/$(listingId);
+      let listing = get(listingPath).data;
+      let link = get(/databases/$(database)/documents/workPartyListingLinks/$(listingId)).data;
+      return listing.scheduledAt > request.time && existsAfter(listingPath)
+        && link.reportId is string && !ownsId(link.reportId)
+        && before.volunteerCount < before.volunteerQuota
+        && after == {'volunteerQuota': before.volunteerQuota,
+          'volunteerCount': before.volunteerCount + 1}
+        && after.volunteerQuota is int && after.volunteerCount is int
+        && registration == {'scheduledAt': listing.scheduledAt, 'timeZone': listing.timeZone,
+          'areaCode': listing.areaCode, 'joinedAt': request.time};
+    }
+
+    match /workPartyEnrollments/{listingId} {
+      function createsEnrollment() {
+        let meetingPath = /databases/$(database)/documents/workPartyMeetingPoints/$(listingId);
+        return !exists(meetingPath)
+          && startsEnrollment(listingId, request.resource.data, getAfter(meetingPath).data);
+      }
+
+      function incrementsEnrollment() {
+        let registrationPath = /databases/$(database)/documents/users/$(request.auth.uid)/workPartyRegistrations/$(listingId);
+        return !exists(registrationPath)
+          && joinsWorkParty(listingId, resource.data, request.resource.data,
+            getAfter(registrationPath).data);
+      }
+
+      allow get: if request.auth != null && validListingId(listingId)
+        && exists(/databases/$(database)/documents/workPartyListings/$(listingId));
+      allow create: if request.auth != null && validListingId(listingId) && createsEnrollment();
+      allow update: if request.auth != null && validListingId(listingId) && incrementsEnrollment();
+    }
+
+    match /workPartyMeetingPoints/{listingId} {
+      function createsMeetingPoint() {
+        let enrollmentPath = /databases/$(database)/documents/workPartyEnrollments/$(listingId);
+        return !exists(enrollmentPath)
+          && startsEnrollment(listingId, getAfter(enrollmentPath).data, request.resource.data);
+      }
+
+      allow get: if request.auth != null && validListingId(listingId)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/workPartyRegistrations/$(listingId));
+      allow create: if request.auth != null && validListingId(listingId) && createsMeetingPoint();
+    }
+
+    match /users/{uid}/workPartyRegistrations/{listingId} {
+      function createsRegistration() {
+        let enrollmentPath = /databases/$(database)/documents/workPartyEnrollments/$(listingId);
+        return joinsWorkParty(listingId, get(enrollmentPath).data,
+          getAfter(enrollmentPath).data, request.resource.data);
+      }
+
+      allow get: if request.auth != null && request.auth.uid == uid && validListingId(listingId);
+      allow list: if request.auth != null && request.auth.uid == uid
+        && request.query.limit is int && request.query.limit > 0 && request.query.limit <= 21;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && validListingId(listingId) && createsRegistration();
+    }
   }
 }

@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart';
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
+import '../sharing/firebase_work_party_enrollment_repository.dart';
 import '../sharing/firebase_work_party_listing_repository.dart';
+import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
 
@@ -16,6 +18,7 @@ Future<
     AuthService auth,
     ReportServices? reports,
     WorkPartyListingRepository? listings,
+    WorkPartyEnrollmentRepository? enrollments,
   })
 >
 initializeFirebase() async {
@@ -42,6 +45,9 @@ initializeFirebase() async {
       listings: firestore == null
           ? null
           : FirebaseWorkPartyListingRepository(firestore),
+      enrollments: firestore == null
+          ? null
+          : FirebaseWorkPartyEnrollmentRepository(firestore),
     );
   }
 
@@ -80,6 +86,9 @@ initializeFirebase() async {
     listings: firestore == null
         ? null
         : FirebaseWorkPartyListingRepository(firestore),
+    enrollments: firestore == null
+        ? null
+        : FirebaseWorkPartyEnrollmentRepository(firestore),
   );
 }
 

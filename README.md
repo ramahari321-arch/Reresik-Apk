@@ -43,6 +43,24 @@ Jika hasil belum pasti, pilih **Periksa berbagi di server** atau ulangi upaya
 yang sama. **Tarik aksi** dan **Konfirmasi tarik** menghapus ringkasan, tanpa
 menghapus aksi privat. Aksi yang ditarik tidak dapat dibagikan ulang.
 
+Pada detail laporan dengan aksi terbuka aktif, pemilik dapat memilih
+**Buka pendaftaran**, meninjau apa yang akan dibagikan, lalu memilih
+**Konfirmasi buka pendaftaran**. Kuota dan jumlah relawan terlihat di detail
+aksi terbuka bagi semua akun yang masuk. Titik temu hanya tersedia bagi
+peserta terdaftar. Pemilik tetap melihat titik temu pada laporan privatnya
+dan tidak memakai kursi relawan.
+
+Relawan memilih **Gabung** pada detail aksi terbuka. Membuka tautan, masuk,
+atau menyegarkan halaman tidak mendaftarkan akun. Jika hasil belum pasti,
+pilih **Periksa pendaftaran di server** atau **Coba gabung lagi**; percobaan
+ulang memakai ID aksi dan akun yang sama. **Sudah bergabung** hanya tampil
+setelah pendaftaran dikonfirmasi. **Aksi Saya** tetap membuka **Laporan Saya**
+secara default; pilih **Aksi Diikuti** untuk melihat jadwal terbaru dahulu dan
+membuka titik temu masing-masing. Penarikan publikasi menutup pendaftaran
+baru tanpa membatalkan jadwal, menghapus pendaftaran, atau mencabut titik temu
+peserta terdaftar. Pembatalan ikut, daftar peserta, dan undangan per akun belum
+tersedia.
+
 Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
 yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
 daring, atau permintaan izin GPS. Daftar pin tetap diambil dari server. Peta
@@ -106,7 +124,8 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    konfigurasi.
 5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
    Kerja bakti memerlukan `firestore.rules` yang mengizinkan transisi status
-   dan berbagi satu kali. Emulator memakai aturan dari `firebase.json`.
+    dan berbagi satu kali, pembukaan pendaftaran, dan gabung. Emulator memakai
+    aturan dari `firebase.json`.
    Terbitkan juga `firestore.indexes.json` lewat Firebase CLI dan tunggu sampai
    indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Untuk detail
    foto di web, [konfigurasikan CORS bucket](https://firebase.google.com/docs/storage/web/download-files#cors_configuration)
@@ -165,9 +184,32 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   oleh klien. Penarikan menghapus listing saja; pointer dan link tetap ada.
 - Ringkasan terbuka tidak memuat UID, ID laporan, foto, deskripsi, koordinat,
   titik temu, atau kuota. Daftar Beranda dan tampilan tautan menyembunyikan
-  aksi yang jadwalnya sudah lewat, tetapi Firestore tidak memaksakan
-  kedaluwarsa pembacaan. Penarikan tidak dapat menghapus data yang telah
-  disalin. Belum ada pendaftaran relawan, tampilan kuota, atau undangan per akun.
+   aksi yang jadwalnya sudah lewat untuk pemirsa yang belum bergabung. Aturan
+   pembacaan ringkasan tidak berubah. Penarikan tidak dapat menghapus data
+   yang telah disalin.
+- Pembukaan pendaftaran menulis tepat dua dokumen baru dalam satu transaksi:
+  `workPartyEnrollments/{id}` (`volunteerQuota: int`, `volunteerCount: int`,
+  mulai dari 0) dan `workPartyMeetingPoints/{id}` (`meetingPoint: string`). Kuota
+  dan titik temu berasal dari aksi privat yang tertaut. Tidak ada perubahan
+  format, URL, atau penulisan publikasi versi sebelumnya. Untuk listing aktif
+  lama, pembacaan kuota mengonfirmasi dokumen belum ada. Rules hanya mengizinkan
+  pembacaan langsung kuota oleh akun masuk selagi dokumen listing masih ada;
+  titik temu hanya dapat dibaca langsung dengan pendaftaran milik akun itu.
+- Gabung menambah `volunteerCount` tepat 1 dan membuat
+  `users/{uid}/workPartyRegistrations/{id}` dalam satu transaksi. Dokumen
+  pendaftaran tidak dapat diubah dan hanya berisi `scheduledAt` (timestamp
+  persis dari listing), `timeZone`, `areaCode`, dan `joinedAt` (timestamp server).
+  Rules menolak kursi inisiator, jadwal lewat menurut waktu server, listing
+  yang ditarik, dan jumlah di atas kuota. Daftar pendaftaran terbatas ke akun
+  sendiri, dengan `scheduledAt` menurun, kursor dokumen, dan batas 21 (20 hasil
+  plus satu penanda halaman berikutnya). Daftar dan detail peserta tidak
+  membaca dokumen laporan atau foto.
+- Transaksi pembukaan dan gabung memakai satu upaya SDK. Aplikasi memeriksa
+  snapshot server untuk mendeteksi hasil yang responsnya hilang; cache dan
+  perubahan lokal yang tertunda tidak dianggap konfirmasi. Butuh koneksi
+  server untuk konfirmasi. Daftar dan kuota bukan data live; segarkan untuk
+  memeriksa perubahan. Jam perangkat hanya menyaring tampilan; waktu server
+  menentukan izin penulisan.
 
 ## Cek perubahan
 
