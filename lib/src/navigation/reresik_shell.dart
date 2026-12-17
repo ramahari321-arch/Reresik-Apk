@@ -8,6 +8,9 @@ import '../report/my_reports_screen.dart';
 import '../report/report.dart';
 import '../report/report_detail_screen.dart';
 import '../report/report_screen.dart';
+import '../sharing/report_sharing_section.dart';
+import '../sharing/work_party_feed.dart';
+import '../sharing/work_party_listing.dart';
 
 enum _Section {
   home('Beranda', Icons.home_outlined),
@@ -28,11 +31,17 @@ class ReresikShell extends StatefulWidget {
     required this.profile,
     required this.uid,
     this.reports,
+    required this.listings,
+    required this.listingId,
+    required this.onSelectListing,
   });
 
   final Widget profile;
   final String uid;
   final ReportServices? reports;
+  final WorkPartyListingRepository? listings;
+  final String? listingId;
+  final ValueChanged<String?> onSelectListing;
 
   @override
   State<ReresikShell> createState() => _ReresikShellState();
@@ -42,6 +51,28 @@ class _ReresikShellState extends State<ReresikShell> {
   _Section _section = _Section.home;
   String? _detailId;
   bool _mapVisited = false;
+  final _sharing = <String, ReportSharingState>{};
+
+  @override
+  void didUpdateWidget(ReresikShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid || oldWidget.listings != widget.listings) {
+      _disposeSharing();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeSharing();
+    super.dispose();
+  }
+
+  void _disposeSharing() {
+    for (final state in _sharing.values) {
+      state.dispose();
+    }
+    _sharing.clear();
+  }
 
   void _select(_Section section) {
     if (section == _section && _detailId == null) return;
@@ -65,17 +96,33 @@ class _ReresikShellState extends State<ReresikShell> {
   Widget build(BuildContext context) {
     final reporting = _section == _Section.report;
     final showingDetail = _detailId != null;
+    final showingListing =
+        _section == _Section.home && widget.listingId != null;
     final showingMap = _section == _Section.map && !showingDetail;
     final repository = widget.reports?.repository;
     return PopScope<Object?>(
-      canPop: !showingDetail,
+      canPop: !showingDetail && !showingListing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && showingDetail) _select(_section);
+        if (didPop) return;
+        if (showingDetail) _select(_section);
+        if (showingListing) widget.onSelectListing(null);
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(showingDetail ? 'Detail laporan' : _section.title),
-          leading: showingDetail
+          title: Text(
+            showingDetail
+                ? 'Detail laporan'
+                : showingListing
+                ? 'Aksi terbuka'
+                : _section.title,
+          ),
+          leading: showingListing
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: 'Tutup aksi terbuka',
+                  onPressed: () => widget.onSelectListing(null),
+                )
+              : showingDetail
               ? IconButton(
                   icon: const BackButtonIcon(),
                   tooltip: _section == _Section.map
@@ -128,13 +175,20 @@ class _ReresikShellState extends State<ReresikShell> {
 
   Widget _buildSection(BuildContext context) {
     final repository = widget.reports?.repository;
+    final listings = widget.listings;
     final id = _detailId;
     if (repository != null && id != null) {
       return ReportDetailScreen(
-        key: ValueKey((widget.uid, repository, id)),
+        key: ValueKey((widget.uid, repository, listings, id)),
         uid: widget.uid,
         reportId: id,
         repository: repository,
+        sharing: listings == null
+            ? null
+            : () => _sharing.putIfAbsent(
+                id,
+                () => ReportSharingState(listings, widget.uid, id),
+              ),
       );
     }
     if (_section == _Section.activities) {
@@ -143,6 +197,13 @@ class _ReresikShellState extends State<ReresikShell> {
         uid: widget.uid,
         repository: repository,
         onOpenReport: _openReport,
+      );
+    }
+    if (widget.listingId case final listingId? when _section == _Section.home) {
+      return WorkPartyListingDetail(
+        key: ValueKey((widget.uid, listings, listingId)),
+        repository: listings,
+        id: listingId,
       );
     }
     return ListView(
@@ -161,6 +222,14 @@ class _ReresikShellState extends State<ReresikShell> {
               label: const Text('Buat laporan'),
             ),
           ),
+          if (listings != null) ...[
+            const SizedBox(height: 24),
+            WorkPartyFeed(
+              key: ValueKey((widget.uid, listings)),
+              repository: listings,
+              onOpen: widget.onSelectListing,
+            ),
+          ],
         ],
         _Section.map || _Section.report || _Section.activities => [],
         _Section.profile => [widget.profile],

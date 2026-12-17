@@ -24,6 +24,25 @@ ulangi dengan data yang sama atau pilih **Periksa laporan di server**. Buka
 ulang detail untuk melihat data terbaru; segarkan riwayat atau peta untuk
 melihat status terbaru di daftar.
 
+Kerja bakti tetap privat sampai pemilik memilih **Bagikan aksi** pada detail
+laporan. Pilih **Wilayah umum** secara manual: Kota Yogyakarta, Kabupaten
+Sleman, Kabupaten Bantul, Kabupaten Kulon Progo, Kabupaten Gunungkidul, atau
+Di luar DI Yogyakarta. **Tinjau berbagi** menampilkan jadwal dengan zona waktu
+dan wilayah terpilih. **Konfirmasi bagikan** menerbitkan ringkasan yang dapat
+dilihat oleh semua akun yang masuk. **Beranda > Kerja bakti terbuka** memuat
+maksimal 20 jadwal mendatang, dari yang paling awal; tekan **Segarkan aksi**
+untuk memuat ulang.
+
+Di web HTTP(S), **Salin tautan** menyalin alamat aplikasi saat ini dengan
+`?kerja-bakti=<id>` tanpa kode akses. Alamat localhost hanya dapat dibuka pada
+perangkat tempat server berjalan. Tautan tetap dituju setelah masuk, muat ulang,
+atau keluar lalu masuk kembali; **Tutup aksi terbuka** menghapus tujuan dari
+alamat. Android dapat melihat dan mengelola aksi lewat aplikasi.
+
+Jika hasil belum pasti, pilih **Periksa berbagi di server** atau ulangi upaya
+yang sama. **Tarik aksi** dan **Konfirmasi tarik** menghapus ringkasan, tanpa
+menghapus aksi privat. Aksi yang ditarik tidak dapat dibagikan ulang.
+
 Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
 yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
 daring, atau permintaan izin GPS. Daftar pin tetap diambil dari server. Peta
@@ -82,11 +101,12 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    Storage for Firebase. Cloud Storage memerlukan paket Blaze. Tambahkan
    `FIREBASE_STORAGE_BUCKET` ke `firebase.local.json` dengan nama bucket nyata
    dari Firebase Console, misalnya `PROYEK.firebasestorage.app` atau
-   `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth tetap berjalan
-   dan Lapor menampilkan petunjuk konfigurasi.
+   `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth dan penjelajahan
+   aksi terbuka tetap tersedia jika Firestore aktif. Lapor menampilkan petunjuk
+   konfigurasi.
 5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
-   Kerja bakti privat memerlukan versi `firestore.rules` yang mengizinkan
-   transisi status satu kali. Emulator memakai aturan dari `firebase.json`.
+   Kerja bakti memerlukan `firestore.rules` yang mengizinkan transisi status
+   dan berbagi satu kali. Emulator memakai aturan dari `firebase.json`.
    Terbitkan juga `firestore.indexes.json` lewat Firebase CLI dan tunggu sampai
    indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Untuk detail
    foto di web, [konfigurasikan CORS bucket](https://firebase.google.com/docs/storage/web/download-files#cors_configuration)
@@ -129,20 +149,25 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   sebelum membuang draf; pengiriman sebelumnya mungkin tetap berhasil. Foto
   yang sudah terunggah bisa tersisa tanpa dokumen. Draf hanya disimpan selama
   sesi aplikasi.
-- Setelah laporan dibuat, satu-satunya pembaruan yang diizinkan adalah pemilik
-  menambahkan `action` dan mengganti `Dilaporkan` menjadi `Aksi Berjalan` dalam
+- Untuk memulai kerja bakti, pemilik menambahkan `action` dan mengganti
+  `Dilaporkan` menjadi `Aksi Berjalan` dalam
   transaksi yang sama. Map `action` berisi `kind: kerja_bakti`, `scheduledAt`
   (timestamp UTC), `timeZone`, `meetingPoint` (1–160 unit UTF-16 setelah trim,
   maksimal 640 byte UTF-8), dan `volunteerQuota` (bilangan bulat 1–100).
   Jadwal harus setelah waktu server dan paling jauh 365 hari dari waktu server.
   Aksi yang tersimpan tidak dapat diubah atau ditambahkan lagi. Pengiriman
   ulang laporan yang sama tidak mengubah aksi atau statusnya.
-- Cakupan kerja bakti hanya rencana privat dari detail laporan milik akun.
-  Belum ada daftar publik, undangan, pendaftaran relawan, penggalangan dana,
-  pembayaran, atau penyimpanan foto untuk aksi. Jika kelak ada tampilan publik,
-  gunakan sumber data publik terpisah yang berisi hanya kolom yang boleh
-  dibagikan. Pembacaan dokumen Firestore mencakup seluruh dokumen; akses baca
-  dokumen laporan privat tidak boleh dipakai untuk tampilan itu.
+- Berbagi aksi menambahkan `listingId` sekali ke laporan privat. Transaksi yang
+  sama membuat `workPartyListings/{id}` dengan tepat tiga kolom: `scheduledAt`
+  (timestamp persis dari aksi privat), `timeZone` (zona waktu aksi privat), dan
+  `areaCode` (pilihan wilayah terkontrol). ID listing acak, 20 karakter.
+  `workPartyListingLinks/{id}` hanya menyimpan `reportId` dan tidak dapat dibaca
+  oleh klien. Penarikan menghapus listing saja; pointer dan link tetap ada.
+- Ringkasan terbuka tidak memuat UID, ID laporan, foto, deskripsi, koordinat,
+  titik temu, atau kuota. Daftar Beranda dan tampilan tautan menyembunyikan
+  aksi yang jadwalnya sudah lewat, tetapi Firestore tidak memaksakan
+  kedaluwarsa pembacaan. Penarikan tidak dapat menghapus data yang telah
+  disalin. Belum ada pendaftaran relawan, tampilan kuota, atau undangan per akun.
 
 ## Cek perubahan
 

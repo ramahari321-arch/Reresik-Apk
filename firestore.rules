@@ -42,6 +42,44 @@ service cloud.firestore {
         && action.volunteerQuota <= 100;
     }
 
+    function validListingId(id) {
+      return id is string && id.matches('[a-zA-Z0-9]{20}');
+    }
+
+    function validListing(data, action) {
+      let fields = ['scheduledAt', 'timeZone', 'areaCode'];
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
+        && data.scheduledAt == action.scheduledAt
+        && data.timeZone == action.timeZone
+        && data.areaCode in ['yogyakarta', 'sleman', 'bantul', 'kulon_progo',
+          'gunungkidul', 'outside_diy'];
+    }
+
+    function createsPublication(reportId, listingId, before, after) {
+      let listingPath = /databases/$(database)/documents/workPartyListings/$(listingId);
+      let linkPath = /databases/$(database)/documents/workPartyListingLinks/$(listingId);
+      return ownsId(reportId) && validListingId(listingId)
+        && before.uid == request.auth.uid && before.status == 'Aksi Berjalan'
+        && !before.keys().hasAny(['listingId']) && validWorkParty(before.action)
+        && after.diff(before).affectedKeys().hasOnly(['listingId'])
+        && after.listingId == listingId
+        && !exists(listingPath) && !exists(linkPath)
+        && getAfter(linkPath).data == {'reportId': reportId}
+        && validListing(getAfter(listingPath).data, before.action);
+    }
+
+    function createsLinkedPublication(reportId, listingId) {
+      let reportPath = /databases/$(database)/documents/reports/$(reportId);
+      return createsPublication(reportId, listingId,
+        get(reportPath).data, getAfter(reportPath).data);
+    }
+
+    function ownsPublication(reportId, listingId) {
+      let reportPath = /databases/$(database)/documents/reports/$(reportId);
+      return ownsId(reportId) && get(reportPath).data.uid == request.auth.uid
+        && get(reportPath).data.listingId == listingId;
+    }
+
     match /reports/{reportId} {
       // A first transaction must be able to read its own missing document.
       // Other users cannot probe this ID, even when the document is missing.
@@ -60,6 +98,27 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'action'])
         && request.resource.data.status == 'Aksi Berjalan'
         && validWorkParty(request.resource.data.action);
+      allow update: if createsPublication(reportId, request.resource.data.listingId,
+        resource.data, request.resource.data);
+    }
+
+    match /workPartyListings/{listingId} {
+      allow get: if request.auth != null && validListingId(listingId);
+      allow list: if request.auth != null && request.query.limit is int
+        && request.query.limit > 0 && request.query.limit <= 20;
+      allow create: if request.auth != null && validListingId(listingId)
+        && createsLinkedPublication(getAfter(
+          /databases/$(database)/documents/workPartyListingLinks/$(listingId)
+        ).data.reportId, listingId);
+      allow delete: if request.auth != null && validListingId(listingId)
+        && ownsPublication(get(
+          /databases/$(database)/documents/workPartyListingLinks/$(listingId)
+        ).data.reportId, listingId);
+    }
+
+    match /workPartyListingLinks/{listingId} {
+      allow create: if request.auth != null && validListingId(listingId)
+        && createsLinkedPublication(request.resource.data.reportId, listingId);
     }
   }
 }

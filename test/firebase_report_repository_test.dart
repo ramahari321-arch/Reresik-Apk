@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reresik/src/report/firebase_report_repository.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/sharing/firebase_work_party_listing_repository.dart';
+import 'package:reresik/src/sharing/work_party_listing.dart';
 
 const _uid = 'member';
 const _id = '${_uid}_01234567890123456789';
@@ -51,12 +53,19 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
 
   Map<String, Object> transactionData = _document();
   Map<String, Object> serverData = _document();
+  final transactionDocuments = <String, Map<String, Object>?>{};
+  final serverDocuments = <String, Map<String, Object>?>{};
+  final cachedPaths = <String>{};
+  final pendingPaths = <String>{};
+  final serverErrors = <String, String>{};
   bool pendingWrites = false;
   final commitErrors = <String>[];
   final attemptLimits = <int>[];
   final transactionReads = <String>[];
   final serverReads = <({String path, Source source})>[];
   final updates = <({String path, Map<FieldPath, dynamic> fields})>[];
+  final sets = <String, Map<String, dynamic>>{};
+  final deletes = <String>[];
 
   @override
   platform.FirebaseFirestorePlatform delegateFor({
@@ -94,7 +103,7 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
 
   platform.DocumentSnapshotPlatform snapshot(
     String path,
-    Map<String, Object> data, {
+    Map<String, Object>? data, {
     bool hasPendingWrites = false,
   }) => platform.DocumentSnapshotPlatform(
     this,
@@ -102,7 +111,7 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
     data,
     platform.InternalSnapshotMetadata(
       hasPendingWrites: hasPendingWrites,
-      isFromCache: false,
+      isFromCache: cachedPaths.contains(path),
     ),
   );
 }
@@ -125,10 +134,16 @@ class _Document extends platform.DocumentReferencePlatform {
     GetOptions options = const GetOptions(),
   ]) async {
     _fake.serverReads.add((path: path, source: options.source));
+    if (_fake.serverErrors[path] case final code?) {
+      throw FirebaseException(plugin: 'cloud_firestore', code: code);
+    }
     return _fake.snapshot(
       path,
-      _fake.serverData,
-      hasPendingWrites: _fake.pendingWrites,
+      _fake.serverDocuments.containsKey(path)
+          ? _fake.serverDocuments[path]
+          : _fake.serverData,
+      hasPendingWrites:
+          _fake.pendingWrites || _fake.pendingPaths.contains(path),
     );
   }
 }
@@ -141,7 +156,12 @@ class _Transaction extends platform.TransactionPlatform {
   @override
   Future<platform.DocumentSnapshotPlatform> get(String documentPath) async {
     _fake.transactionReads.add(documentPath);
-    return _fake.snapshot(documentPath, _fake.transactionData);
+    return _fake.snapshot(
+      documentPath,
+      _fake.transactionDocuments.containsKey(documentPath)
+          ? _fake.transactionDocuments[documentPath]
+          : _fake.transactionData,
+    );
   }
 
   @override
@@ -150,6 +170,22 @@ class _Transaction extends platform.TransactionPlatform {
     Map<FieldPath, dynamic> data,
   ) {
     _fake.updates.add((path: documentPath, fields: data));
+    return this;
+  }
+
+  @override
+  platform.TransactionPlatform set(
+    String documentPath,
+    Map<String, dynamic> data, [
+    SetOptions? options,
+  ]) {
+    _fake.sets[documentPath] = data;
+    return this;
+  }
+
+  @override
+  platform.TransactionPlatform delete(String documentPath) {
+    _fake.deletes.add(documentPath);
     return this;
   }
 }
@@ -164,6 +200,7 @@ void main() {
   late FirebaseApp app;
   late _Firestore firestore;
   late FirebaseReportRepository repository;
+  late FirebaseWorkPartyListingRepository listings;
   var databaseNumber = 0;
 
   setUpAll(() async => app = await Firebase.initializeApp());
@@ -172,13 +209,15 @@ void main() {
     addTearDown(() => platform.FirebaseFirestorePlatform.instance = original);
     firestore = _Firestore(appInstance: app);
     platform.FirebaseFirestorePlatform.instance = firestore;
+    final database = FirebaseFirestore.instanceFor(
+      app: app,
+      databaseId: 'test-${++databaseNumber}',
+    );
     repository = FirebaseReportRepository(
-      FirebaseFirestore.instanceFor(
-        app: app,
-        databaseId: 'test-${++databaseNumber}',
-      ),
+      database,
       FirebaseStorage.instanceFor(app: app, bucket: 'fake-test-bucket'),
     );
+    listings = FirebaseWorkPartyListingRepository(database);
   });
 
   test(
@@ -280,4 +319,126 @@ void main() {
       );
     });
   }
+
+  group('Work party sharing', () {
+    const listingId = 'AbcdEfgh123456789012';
+    const competingId = 'abcdEFGH123456789012';
+    const listingPath = 'workPartyListings/$listingId';
+    const competingPath = 'workPartyListings/$competingId';
+    const linkPath = 'workPartyListingLinks/$listingId';
+    const candidate = (id: listingId, area: WorkPartyArea.sleman);
+    final canonicalTime = Timestamp(1800000000, 123456789);
+    final projection = {
+      'scheduledAt': canonicalTime,
+      'timeZone': 'WITA',
+      'areaCode': 'sleman',
+    };
+
+    Map<String, Object> report({String? pointer}) {
+      final fields = _document(meetingPoint: 'Balai warga');
+      return {
+        ...fields,
+        'action': {
+          ...fields['action'] as Map<String, Object>,
+          'scheduledAt': canonicalTime,
+        },
+        'listingId': ?pointer,
+      };
+    }
+
+    setUp(() {
+      firestore.transactionData = report();
+      firestore.serverData = report();
+    });
+
+    test('lost publish ACK confirms three atomic writes via server without reading the private link', () async {
+      firestore.commitErrors.add('unavailable');
+      firestore.serverData = report(pointer: listingId);
+      firestore.serverDocuments[listingPath] = projection;
+
+      final result = await listings.publish(_uid, _id, candidate);
+
+      expect(result.id, listingId);
+      expect(result.listing?.area, WorkPartyArea.sleman);
+      expect(firestore.attemptLimits, [1]);
+      expect(firestore.transactionReads, [_path]);
+      final update = firestore.updates.single;
+      expect(update.path, _path);
+      expect(update.fields, {
+        FieldPath(const ['listingId']): listingId,
+      });
+      expect(firestore.sets, {
+        linkPath: {'reportId': _id},
+        listingPath: projection,
+      });
+      expect(firestore.serverReads, [
+        (path: _path, source: Source.server),
+        (path: listingPath, source: Source.server),
+      ]);
+    });
+
+    test('competing publication wins without writes or substitution', () async {
+      firestore.transactionData = report(pointer: competingId);
+      firestore.serverData = report(pointer: competingId);
+      firestore.serverDocuments[competingPath] = {
+        ...projection,
+        'areaCode': 'bantul',
+      };
+
+      final result = await listings.publish(_uid, _id, candidate);
+
+      expect(result.id, competingId);
+      expect(result.listing?.area, WorkPartyArea.bantul);
+      expect(firestore.updates, isEmpty);
+      expect(firestore.sets, isEmpty);
+    });
+
+    test(
+      'withdrawal confirms server absence and keeps both tombstones',
+      () async {
+        firestore.transactionData = report(pointer: listingId);
+        firestore.transactionDocuments[listingPath] = projection;
+        firestore.serverData = report(pointer: listingId);
+        firestore.serverDocuments[listingPath] = null;
+        firestore.commitErrors.add('unavailable');
+
+        await listings.withdraw(_uid, _id, listingId);
+        final result = await listings.publish(_uid, _id, candidate);
+
+        expect(result.id, listingId);
+        expect(result.listing, isNull);
+        expect(firestore.attemptLimits, [1, 1]);
+        expect(firestore.deletes, [listingPath]);
+        expect(firestore.updates, isEmpty);
+        expect(firestore.sets, isEmpty);
+      },
+    );
+
+    test(
+      'cached or pending absence and server errors are not withdrawal success',
+      () async {
+        firestore.transactionData = report(pointer: listingId);
+        firestore.transactionDocuments[listingPath] = null;
+        firestore.serverData = report(pointer: listingId);
+        firestore.serverDocuments[listingPath] = null;
+
+        firestore.cachedPaths.add(listingPath);
+        await expectLater(
+          listings.withdraw(_uid, _id, listingId),
+          throwsStateError,
+        );
+        firestore.cachedPaths.clear();
+        firestore.pendingPaths.add(listingPath);
+        await expectLater(listings.get(listingId), throwsStateError);
+        firestore.pendingPaths.clear();
+        firestore.serverErrors[listingPath] = 'unavailable';
+        await expectLater(
+          listings.get(listingId),
+          throwsA(_failureCode('unavailable')),
+        );
+        firestore.serverErrors.clear();
+        expect(await listings.get(listingId), isNull);
+      },
+    );
+  });
 }

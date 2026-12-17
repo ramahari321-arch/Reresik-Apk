@@ -2,14 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../navigation/reresik_shell.dart';
 import '../report/report.dart';
+import '../sharing/work_party_listing.dart';
 import 'auth_screen.dart';
 import 'auth_service.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth, this.reports});
+  const AuthGate({
+    super.key,
+    required this.auth,
+    required this.reports,
+    required this.listings,
+    required this.listingId,
+    required this.onSelectListing,
+  });
 
   final AuthService auth;
   final ReportServices? reports;
+  final WorkPartyListingRepository? listings;
+  final String? listingId;
+  final ValueChanged<String?> onSelectListing;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -44,6 +55,9 @@ class _AuthGateState extends State<AuthGate> {
             profile: _AccountPanel(user: user, auth: widget.auth),
             uid: user.uid,
             reports: widget.reports,
+            listings: widget.listings,
+            listingId: widget.listingId,
+            onSelectListing: widget.onSelectListing,
           );
         }
         return AuthScreen(

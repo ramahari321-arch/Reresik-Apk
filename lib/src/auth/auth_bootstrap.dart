@@ -7,9 +7,17 @@ import 'package:flutter/foundation.dart';
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
+import '../sharing/firebase_work_party_listing_repository.dart';
+import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
 
-Future<({AuthService auth, ReportServices? reports})>
+Future<
+  ({
+    AuthService auth,
+    ReportServices? reports,
+    WorkPartyListingRepository? listings,
+  })
+>
 initializeFirebase() async {
   const useEmulator = bool.fromEnvironment('RERESIK_AUTH_EMULATOR');
   if (useEmulator) {
@@ -22,13 +30,18 @@ initializeFirebase() async {
     final auth = FirebaseAuth.instanceFor(app: app);
     // FlutterFire maps localhost to 10.0.2.2 on Android.
     await auth.useAuthEmulator('localhost', 9099);
+    final firestore = _initializeFirestore(app, emulator: true);
     return (
       auth: FirebaseAuthService(auth),
       reports: await _initializeReports(
         app,
+        firestore,
         'demo-reresik.appspot.com',
         emulator: true,
       ),
+      listings: firestore == null
+          ? null
+          : FirebaseWorkPartyListingRepository(firestore),
     );
   }
 
@@ -60,26 +73,41 @@ initializeFirebase() async {
       storageBucket: storageBucket.isEmpty ? null : storageBucket,
     ),
   );
+  final firestore = _initializeFirestore(app);
   return (
     auth: FirebaseAuthService(FirebaseAuth.instanceFor(app: app)),
-    reports: await _initializeReports(app, storageBucket),
+    reports: await _initializeReports(app, firestore, storageBucket),
+    listings: firestore == null
+        ? null
+        : FirebaseWorkPartyListingRepository(firestore),
   );
+}
+
+FirebaseFirestore? _initializeFirestore(
+  FirebaseApp app, {
+  bool emulator = false,
+}) {
+  if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    final firestore = FirebaseFirestore.instanceFor(app: app);
+    if (emulator) firestore.useFirestoreEmulator('localhost', 8080);
+    return firestore;
+  } catch (error) {
+    debugPrint('Firestore initialization failed: ${error.runtimeType}');
+    return null;
+  }
 }
 
 Future<ReportServices?> _initializeReports(
   FirebaseApp app,
+  FirebaseFirestore? firestore,
   String bucket, {
   bool emulator = false,
 }) async {
-  if (bucket.isEmpty ||
-      (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)) {
-    return null;
-  }
+  if (bucket.isEmpty || firestore == null) return null;
   try {
-    final firestore = FirebaseFirestore.instanceFor(app: app);
     final storage = FirebaseStorage.instanceFor(app: app, bucket: bucket);
     if (emulator) {
-      firestore.useFirestoreEmulator('localhost', 8080);
       await storage.useStorageEmulator('localhost', 9199);
     }
     const retryTime = Duration(seconds: 20);
