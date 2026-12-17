@@ -40,6 +40,8 @@ class FakeReportCameraSession implements ReportCameraSession {
 class FakeReportLocator implements ReportLocator {
   bool deny = false;
   Future<ReportLocation> Function()? onLocate;
+  Future<void> Function()? onPrepareEvidenceLocation;
+  DateTime Function() fixTime = DateTime.now;
 
   @override
   Future<ReportLocation> locate() async {
@@ -47,6 +49,14 @@ class FakeReportLocator implements ReportLocator {
     if (onLocate case final locate?) return locate();
     return const ReportLocation(-7.123456, 112.123456, 12.5);
   }
+
+  @override
+  Future<void> prepareEvidenceLocation() async =>
+      await onPrepareEvidenceLocation?.call();
+
+  @override
+  Future<({ReportLocation location, DateTime fixedAt})> locateFix() async =>
+      (location: await locate(), fixedAt: fixTime());
 }
 
 class FakeReportRepository implements ReportRepository {
@@ -73,6 +83,8 @@ class FakeReportRepository implements ReportRepository {
   )?
   onCheckWorkParty;
   Future<Uint8List> Function(String uid, SavedReport report)? onPhoto;
+  Future<CleanupEvidenceResult> Function(String, String, CleanupEvidenceDraft)?
+  onSubmitCleanupEvidence;
 
   @override
   String newId(String uid) => '${uid}_${++idCalls}';
@@ -137,6 +149,20 @@ class FakeReportRepository implements ReportRepository {
     if (onPhoto case final load?) return load(uid, report);
     return (await FakeReportCameraSession().takePhoto()).jpeg;
   }
+
+  @override
+  String newEvidenceAttemptId() => (++idCalls).toString().padLeft(20, '0');
+
+  @override
+  Future<CleanupEvidenceResult> submitCleanupEvidence(
+    String uid,
+    String id,
+    CleanupEvidenceDraft draft,
+  ) => onSubmitCleanupEvidence!(uid, id, draft);
+
+  @override
+  Future<Uint8List> loadCleanupPhoto(String uid, SavedReport report) =>
+      loadPhoto(uid, report);
 }
 
 ReportServices fakeReportServices({

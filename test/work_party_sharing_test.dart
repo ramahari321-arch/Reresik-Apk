@@ -1033,6 +1033,60 @@ void main() {
     );
     expect(find.text('Coba tarik ulang'), findsNothing);
   });
+
+  testWidgets('Owner can withdraw sharing while proof is awaiting review', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(_owner);
+    addTearDown(auth.dispose);
+    // Simulate a device clock behind the server, so schedule alone is insufficient.
+    final report = SavedReport(
+      id: _report.id,
+      category: _report.category,
+      volume: _report.volume,
+      status: awaitingVerificationStatus,
+      description: _report.description,
+      location: _report.location,
+      capturedAt: _report.capturedAt,
+      createdAt: _report.createdAt,
+      photoPath: _report.photoPath,
+      action: _action,
+      cleanupEvidence: CleanupEvidence(
+        photoPath: cleanupEvidencePhotoPath(_owner.uid, _report.id, _id),
+        capturedAt: _action.scheduledAt,
+        submittedAt: _action.scheduledAt,
+        distanceMeters: 50,
+        accuracyMeters: 10,
+      ),
+    );
+    final reports = FakeReportRepository()
+      ..onList = ((_, _) async => ReportPage([report]))
+      ..onGet = ((_, _) async => report)
+      ..onPhoto = ((_, _) async => throw StateError('missing photo'));
+    final withdrawals = <String>[];
+    final listings = _Listings();
+    listings.onCheck = () async => WorkPartyPublication(_id, _listing);
+    listings.onWithdraw = (id) async => withdrawals.add(id);
+    await tester.pumpWidget(
+      MyApp(
+        auth: auth,
+        reports: fakeReportServices(repository: reports),
+        listings: listings,
+        enrollments: _Enrollments(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Aksi Saya'));
+    await _tap(tester, find.text('Plastik'));
+    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+    expect(find.text('Lokasi sesuai (≤50 m).'), findsOneWidget);
+    expect(find.text('Buka pendaftaran'), findsNothing);
+    expect(find.text('Ambil bukti pembersihan'), findsNothing);
+    await _tap(tester, find.text('Tarik aksi'));
+    await _tap(tester, find.text('Konfirmasi tarik'));
+    expect(withdrawals, [_id]);
+    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+  });
 }
 
 const WorkPartyListingCandidate _candidate = (

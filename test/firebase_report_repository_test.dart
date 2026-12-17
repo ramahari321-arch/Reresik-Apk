@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 // This test replaces the delegate of the installed FlutterFire SDK.
 // ignore: depend_on_referenced_packages
@@ -7,6 +9,9 @@ import 'package:firebase_core/firebase_core.dart';
 // ignore: depend_on_referenced_packages
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+// ignore: depend_on_referenced_packages
+import 'package:firebase_storage_platform_interface/firebase_storage_platform_interface.dart'
+    as storage_platform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reresik/src/report/firebase_report_repository.dart';
 import 'package:reresik/src/report/report.dart';
@@ -72,6 +77,7 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
   final updates = <({String path, Map<FieldPath, dynamic> fields})>[];
   final sets = <String, Map<String, dynamic>>{};
   final deletes = <String>[];
+  void Function()? afterTransaction;
 
   @override
   platform.FirebaseFirestorePlatform delegateFor({
@@ -96,6 +102,7 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
     attemptLimits.add(maxAttempts);
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       final result = await transactionHandler(_Transaction(this));
+      afterTransaction?.call();
       if (commitErrors.isEmpty) return result;
       final code = commitErrors.removeAt(0);
       if (attempt == maxAttempts ||
@@ -120,6 +127,85 @@ class _Firestore extends platform.FirebaseFirestorePlatform {
       isFromCache: cachedPaths.contains(path),
     ),
   );
+}
+
+class _Storage extends storage_platform.FirebaseStoragePlatform {
+  _Storage({required super.appInstance, required super.bucket});
+
+  final objects = <String, Uint8List>{};
+  final reads = <({String path, int maxSize})>[];
+  final uploads = <String>[];
+  bool loseUploadResponse = false;
+
+  @override
+  storage_platform.FirebaseStoragePlatform delegateFor({
+    required FirebaseApp app,
+    required String bucket,
+  }) => this;
+
+  @override
+  storage_platform.ReferencePlatform ref(String path) => _Photo(this, path);
+}
+
+class _Photo extends storage_platform.ReferencePlatform {
+  _Photo(this._storage, String path) : super(_storage, path);
+
+  final _Storage _storage;
+
+  @override
+  Future<FullMetadata> getMetadata() async {
+    final bytes = _storage.objects[fullPath];
+    if (bytes == null) {
+      throw FirebaseException(
+        plugin: 'firebase_storage',
+        code: 'object-not-found',
+      );
+    }
+    return _Metadata(bytes.length);
+  }
+
+  @override
+  Future<Uint8List?> getData(int maxSize) async {
+    _storage.reads.add((path: fullPath, maxSize: maxSize));
+    return _storage.objects[fullPath];
+  }
+
+  @override
+  storage_platform.TaskPlatform putData(
+    Uint8List data, [
+    SettableMetadata? metadata,
+  ]) {
+    expect(metadata?.contentType, 'image/jpeg');
+    expect(_storage.objects, isNot(contains(fullPath)));
+    _storage.uploads.add(fullPath);
+    _storage.objects[fullPath] = Uint8List.fromList(data);
+    return _Upload(_storage.loseUploadResponse);
+  }
+}
+
+class _Metadata extends FullMetadata {
+  _Metadata(int size) : super({'size': size, 'contentType': 'image/jpeg'});
+}
+
+class _Upload extends storage_platform.TaskPlatform {
+  _Upload(this._loseResponse);
+
+  final bool _loseResponse;
+
+  @override
+  storage_platform.TaskSnapshotPlatform get snapshot => _UploadSnapshot();
+
+  @override
+  Future<storage_platform.TaskSnapshotPlatform> get onComplete async {
+    if (_loseResponse) {
+      throw FirebaseException(plugin: 'firebase_storage', code: 'unknown');
+    }
+    return snapshot;
+  }
+}
+
+class _UploadSnapshot extends storage_platform.TaskSnapshotPlatform {
+  _UploadSnapshot() : super(TaskState.success, {});
 }
 
 class _Collection extends platform.CollectionReferencePlatform {
@@ -256,6 +342,7 @@ void main() {
 
   late FirebaseApp app;
   late _Firestore firestore;
+  late _Storage storage;
   late FirebaseReportRepository repository;
   late FirebaseWorkPartyListingRepository listings;
   late FirebaseWorkPartyEnrollmentRepository enrollments;
@@ -264,19 +351,194 @@ void main() {
   setUpAll(() async => app = await Firebase.initializeApp());
   setUp(() {
     final original = platform.FirebaseFirestorePlatform.instance;
+    final originalStorage = storage_platform.FirebaseStoragePlatform.instance;
     addTearDown(() => platform.FirebaseFirestorePlatform.instance = original);
+    addTearDown(
+      () => storage_platform.FirebaseStoragePlatform.instance = originalStorage,
+    );
     firestore = _Firestore(appInstance: app);
     platform.FirebaseFirestorePlatform.instance = firestore;
     final database = FirebaseFirestore.instanceFor(
       app: app,
       databaseId: 'test-${++databaseNumber}',
     );
+    final bucket = 'fake-test-bucket-$databaseNumber';
+    storage = _Storage(appInstance: app, bucket: bucket);
+    storage_platform.FirebaseStoragePlatform.instance = storage;
     repository = FirebaseReportRepository(
       database,
-      FirebaseStorage.instanceFor(app: app, bucket: 'fake-test-bucket'),
+      FirebaseStorage.instanceFor(app: app, bucket: bucket),
     );
     listings = FirebaseWorkPartyListingRepository(database);
     enrollments = FirebaseWorkPartyEnrollmentRepository(database);
+  });
+
+  group('Cleanup evidence', () {
+    const attemptId = 'AbcdEfgh123456789012';
+    const otherAttempt = 'abcdEFGH123456789012';
+    const photoPath = 'reports/$_uid/$_id/evidence/$attemptId/after.jpg';
+    final draft = CleanupEvidenceDraft(
+      attemptId: attemptId,
+      photo: ReportPhoto(
+        Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]),
+        _scheduledAt,
+      ),
+      distanceMeters: 50.01,
+      accuracyMeters: 11.5,
+    );
+
+    Map<String, Object> confirmed(String id) => {
+      ..._document(meetingPoint: 'Balai warga'),
+      'status': awaitingVerificationStatus,
+      'cleanupEvidence': {
+        'photoPath': cleanupEvidencePhotoPath(_uid, _id, id),
+        'capturedAt': Timestamp.fromDate(_scheduledAt),
+        'submittedAt': Timestamp.fromDate(
+          _scheduledAt.add(const Duration(minutes: 1)),
+        ),
+        'distanceMeters': draft.distanceMeters,
+        'accuracyMeters': draft.accuracyMeters,
+      },
+    };
+
+    setUp(() {
+      firestore.transactionData = _document(meetingPoint: 'Balai warga');
+      firestore.serverData = _document(meetingPoint: 'Balai warga');
+    });
+
+    test(
+      'Lost upload response reuses identical bytes with one atomic write',
+      () async {
+        storage.loseUploadResponse = true;
+        await expectLater(
+          repository.submitCleanupEvidence(_uid, _id, draft),
+          throwsA(_failureCode('unknown')),
+        );
+        expect(firestore.updates, isEmpty);
+        firestore.afterTransaction = () =>
+            firestore.serverData = confirmed(attemptId);
+        final result = await repository.submitCleanupEvidence(_uid, _id, draft);
+        expect(storage.uploads, [photoPath]);
+        expect(storage.reads, [
+          (path: photoPath, maxSize: reportPhotoByteLimit),
+        ]);
+        expect(firestore.attemptLimits, [1]);
+        expect(
+          firestore.serverReads,
+          everyElement((path: _path, source: Source.server)),
+        );
+        final fields = firestore.updates.single.fields;
+        expect(
+          fields.keys,
+          unorderedEquals([
+            FieldPath(const ['status']),
+            FieldPath(const ['cleanupEvidence']),
+          ]),
+        );
+        expect(fields[FieldPath(const ['status'])], awaitingVerificationStatus);
+        expect(fields[FieldPath(const ['cleanupEvidence'])], {
+          ...(confirmed(attemptId)['cleanupEvidence'] as Map<String, Object>),
+          'submittedAt': isA<platform.FieldValuePlatform>(),
+        });
+        expect(result.conflict, isFalse);
+        expect(result.report.cleanupEvidence?.distanceMeters, 50.01);
+      },
+    );
+
+    test('Same-size different bytes cannot be reused or overwritten', () async {
+      storage.objects[photoPath] = Uint8List.fromList([1, 2, 3, 4]);
+      await expectLater(
+        repository.submitCleanupEvidence(_uid, _id, draft),
+        throwsA(isA<ReportFailure>()),
+      );
+      expect(storage.uploads, isEmpty);
+      expect(firestore.attemptLimits, isEmpty);
+    });
+
+    test(
+      'Retrying the same work party after proof preserves its receipt',
+      () async {
+        firestore.transactionData = confirmed(attemptId);
+        firestore.serverData = confirmed(attemptId);
+        final started = await repository.startWorkParty(_uid, _id, _requested);
+        final checked = await repository.checkWorkParty(_uid, _id, _requested);
+        for (final result in [started, checked!]) {
+          expect(result.conflict, isFalse);
+          expect(result.report.status, awaitingVerificationStatus);
+          expect(result.report.cleanupEvidence?.photoPath, photoPath);
+        }
+        expect(firestore.updates, isEmpty);
+      },
+    );
+
+    for (final winner in [attemptId, otherAttempt]) {
+      test(
+        'Unacknowledged transaction returns confirmed receipt $winner',
+        () async {
+          firestore.commitErrors.add('permission-denied');
+          firestore.afterTransaction = () =>
+              firestore.serverData = confirmed(winner);
+          final result = await repository.submitCleanupEvidence(
+            _uid,
+            _id,
+            draft,
+          );
+          expect(result.conflict, winner != attemptId);
+          expect(firestore.attemptLimits, [1]);
+          expect(firestore.updates, hasLength(1));
+          await repository.submitCleanupEvidence(_uid, _id, draft);
+          expect(firestore.updates, hasLength(1));
+          expect(storage.uploads, [photoPath]);
+        },
+      );
+    }
+
+    for (final pending in [false, true]) {
+      test(
+        'No confirmed receipt from ${pending ? 'pending' : 'cached'} snapshot',
+        () async {
+          firestore.commitErrors.add('permission-denied');
+          firestore.afterTransaction = () {
+            firestore.serverData = confirmed(attemptId);
+            if (pending) {
+              firestore.pendingPaths.add(_path);
+            } else {
+              firestore.cachedPaths.add(_path);
+            }
+          };
+          await expectLater(
+            repository.submitCleanupEvidence(_uid, _id, draft),
+            throwsA(
+              allOf(
+                isA<ReportFailure>(),
+                isNot(isA<CleanupEvidenceRejection>()),
+              ),
+            ),
+          );
+          expect(firestore.attemptLimits, [1]);
+        },
+      );
+    }
+
+    test(
+      'Denied retry is definitive only after server confirms no receipt',
+      () async {
+        firestore.commitErrors.addAll(['unavailable', 'permission-denied']);
+        await expectLater(
+          repository.submitCleanupEvidence(_uid, _id, draft),
+          throwsA(_failureCode('unavailable')),
+        );
+        await expectLater(
+          repository.submitCleanupEvidence(_uid, _id, draft),
+          throwsA(isA<CleanupEvidenceRejection>()),
+        );
+        expect(storage.uploads, [photoPath]);
+        expect(
+          firestore.serverReads,
+          List.filled(4, (path: _path, source: Source.server)),
+        );
+      },
+    );
   });
 
   test(

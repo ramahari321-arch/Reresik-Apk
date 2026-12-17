@@ -182,11 +182,49 @@ class DeviceReportLocator implements ReportLocator {
   const DeviceReportLocator();
 
   static const _timeout = Duration(seconds: 20);
+  static const _permissionDenied = ReportFailure(
+    'Izin lokasi ditolak. Izinkan lokasi di pengaturan perangkat atau browser.',
+  );
 
   @override
-  Future<ReportLocation> locate() async {
+  Future<ReportLocation> locate() async =>
+      (await _locateFix(requestPermission: true)).location;
+
+  @override
+  Future<void> prepareEvidenceLocation() async {
     try {
-      final position = await _readPosition().timeout(_timeout);
+      if (!kIsWeb) {
+        await _checkNativeLocation(requestPermission: true);
+        return;
+      }
+      final permission = await Geolocator.checkPermission().timeout(_timeout);
+      if (permission == LocationPermission.deniedForever) {
+        throw _permissionDenied;
+      }
+      if (!_granted(permission)) {
+        // Web asks on the first position request. Discard this permission
+        // probe; only a new watch started at shutter can supply evidence.
+        await _readWebPosition();
+      }
+    } on TimeoutException {
+      throw const ReportFailure('Waktu menyiapkan lokasi habis. Coba lagi.');
+    } on PermissionDeniedException {
+      throw _permissionDenied;
+    } on LocationServiceDisabledException {
+      throw const ReportFailure('Aktifkan layanan lokasi, lalu coba lagi.');
+    }
+  }
+
+  @override
+  Future<({ReportLocation location, DateTime fixedAt})> locateFix() =>
+      _locateFix(requestPermission: false);
+
+  Future<({ReportLocation location, DateTime fixedAt})> _locateFix({
+    required bool requestPermission,
+  }) async {
+    try {
+      final position = await _readPosition(requestPermission: requestPermission)
+          .timeout(_timeout);
       final age = DateTime.now().difference(position.timestamp);
       if (age > const Duration(seconds: 60) ||
           age < const Duration(seconds: -5)) {
@@ -202,42 +240,55 @@ class DeviceReportLocator implements ReportLocator {
       if (!location.isValid) {
         throw const ReportFailure('Koordinat lokasi tidak valid. Coba lagi.');
       }
-      return location;
+      return (location: location, fixedAt: position.timestamp);
     } on TimeoutException {
       throw const ReportFailure('Waktu mengambil lokasi habis. Coba lagi.');
     } on PermissionDeniedException {
-      throw const ReportFailure(
-        'Izin lokasi ditolak. Izinkan lokasi di pengaturan perangkat atau browser.',
-      );
+      throw _permissionDenied;
     } on LocationServiceDisabledException {
       throw const ReportFailure('Aktifkan layanan lokasi, lalu coba lagi.');
     }
   }
 
-  Future<Position> _readPosition() async {
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      timeLimit: _timeout,
-    );
-    if (kIsWeb) {
-      // The first result cancels the browser watch. Its timeout also covers
-      // an unanswered browser permission prompt.
-      return Geolocator.getPositionStream(locationSettings: settings)
+  static const _settings = LocationSettings(
+    accuracy: LocationAccuracy.high,
+    timeLimit: _timeout,
+  );
+
+  Future<Position> _readWebPosition() =>
+      Geolocator.getPositionStream(locationSettings: _settings)
           .timeout(_timeout)
           .first;
-    }
 
+  Future<Position> _readPosition({required bool requestPermission}) async {
+    if (kIsWeb) {
+      if (!requestPermission) {
+        final permission = await Geolocator.checkPermission();
+        if (!_granted(permission) &&
+            permission != LocationPermission.unableToDetermine) {
+          throw _permissionDenied;
+        }
+      }
+      return _readWebPosition();
+    }
+    await _checkNativeLocation(requestPermission: requestPermission);
+    return Geolocator.getCurrentPosition(locationSettings: _settings);
+  }
+
+  Future<void> _checkNativeLocation({required bool requestPermission}) async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationServiceDisabledException();
     }
     var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
+    if (requestPermission && permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (permission != LocationPermission.whileInUse &&
-        permission != LocationPermission.always) {
+    if (!_granted(permission)) {
       throw const PermissionDeniedException('Izin lokasi ditolak.');
     }
-    return Geolocator.getCurrentPosition(locationSettings: settings);
   }
+
+  bool _granted(LocationPermission permission) =>
+      permission == LocationPermission.whileInUse ||
+      permission == LocationPermission.always;
 }

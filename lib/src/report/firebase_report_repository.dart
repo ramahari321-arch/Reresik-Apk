@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import 'read_report_photo_native.dart'
     if (dart.library.js_interop) 'read_report_photo_web.dart';
@@ -22,6 +23,9 @@ class FirebaseReportRepository implements ReportRepository {
 
   @override
   String newId(String uid) => '${uid}_${_reports.doc().id}';
+
+  @override
+  String newEvidenceAttemptId() => _reports.doc().id;
 
   @override
   Future<ReportPage> listOwn(String uid, {ReportCursor? after}) async {
@@ -148,19 +152,158 @@ class FirebaseReportRepository implements ReportRepository {
     final report = _savedReport(document);
     final fields = data['action'] as Map<String, dynamic>;
     final matches =
-        report.status == actionInProgressStatus &&
+        (report.status == actionInProgressStatus ||
+            report.status == awaitingVerificationStatus) &&
         fields.length == requested.length &&
         requested.entries.every((field) => fields[field.key] == field.value);
     return (report: report, conflict: !matches);
   }
 
   @override
-  Future<Uint8List> loadPhoto(String uid, SavedReport report) async {
-    const invalidPhoto = ReportFailure('Foto laporan tidak valid.');
-    final expectedPath = 'reports/$uid/${report.id}/before.jpg';
-    if (report.photoPath != expectedPath) throw invalidPhoto;
+  Future<CleanupEvidenceResult> submitCleanupEvidence(
+    String uid,
+    String id,
+    CleanupEvidenceDraft draft,
+  ) async {
+    final path = cleanupEvidencePhotoPath(uid, id, draft.attemptId);
+    final fields = {
+      'photoPath': path,
+      'capturedAt': Timestamp.fromDate(draft.photo.capturedAt),
+      'distanceMeters': draft.distanceMeters,
+      'accuracyMeters': draft.accuracyMeters,
+    };
+    final bytes = draft.photo.jpeg;
+    if (bytes.isEmpty ||
+        bytes.length > reportPhotoByteLimit ||
+        !draft.distanceMeters.isFinite ||
+        draft.distanceMeters < 0 ||
+        draft.distanceMeters > cleanupEvidenceMaxDistance ||
+        !draft.accuracyMeters.isFinite ||
+        draft.accuracyMeters < 0 ||
+        draft.accuracyMeters > 40075000) {
+      throw const CleanupEvidenceRejection('Bukti pembersihan tidak valid.');
+    }
 
-    final photo = _storage.ref(expectedPath);
+    final report = _reports.doc(id);
+    final current = await _readConfirmedReport(id);
+    final existing = _existingCleanupEvidence(current, uid, fields);
+    if (existing != null) return existing;
+    _requireEvidenceAction(current, uid, draft.photo.capturedAt);
+    try {
+      await _ensureCleanupPhoto(_storage.ref(path), bytes);
+      await _firestore.runTransaction<void>((transaction) async {
+        final document = await transaction.get(report);
+        if (_existingCleanupEvidence(document, uid, fields) != null) return;
+        _requireEvidenceAction(document, uid, draft.photo.capturedAt);
+        transaction.update(report, {
+          'status': awaitingVerificationStatus,
+          'cleanupEvidence': {
+            ...fields,
+            'submittedAt': FieldValue.serverTimestamp(),
+          },
+        });
+      }, maxAttempts: 1);
+    } catch (error) {
+      // Storage or Firestore can fail after a concurrent attempt wins.
+      final confirmed = await _readConfirmedReport(id);
+      final winner = _existingCleanupEvidence(confirmed, uid, fields);
+      if (winner != null) return winner;
+      // A denial alone cannot reopen a draft after an earlier lost response.
+      // Only reach this rejection after the server read confirms no receipt.
+      if (error is FirebaseException &&
+          (error.code == 'permission-denied' || error.code == 'unauthorized')) {
+        throw const CleanupEvidenceRejection(
+          'Bukti ditolak server. Periksa jadwal, waktu perangkat, dan akun.',
+        );
+      }
+      rethrow;
+    }
+    final confirmed = await _readConfirmedReport(id);
+    return _existingCleanupEvidence(confirmed, uid, fields) ??
+        (throw const ReportFailure('Bukti belum dikonfirmasi server.'));
+  }
+
+  CleanupEvidenceResult? _existingCleanupEvidence(
+    DocumentSnapshot<Map<String, dynamic>> document,
+    String uid,
+    Map<String, Object> requested,
+  ) {
+    final data = document.data();
+    if (data == null ||
+        data['uid'] != uid ||
+        data['status'] != awaitingVerificationStatus) {
+      return null;
+    }
+    final evidence = data['cleanupEvidence'] as Map<String, dynamic>;
+    return (
+      report: _savedReport(document),
+      conflict: requested.entries.any(
+        (field) => evidence[field.key] != field.value,
+      ),
+    );
+  }
+
+  void _requireEvidenceAction(
+    DocumentSnapshot<Map<String, dynamic>> document,
+    String uid,
+    DateTime capturedAt,
+  ) {
+    final data = document.data();
+    final action = data?['action'];
+    if (data?['uid'] != uid ||
+        data?['status'] != actionInProgressStatus ||
+        action is! Map<String, dynamic> ||
+        action['kind'] != WorkPartyAction.kind ||
+        action['scheduledAt'] is! Timestamp ||
+        capturedAt.isBefore((action['scheduledAt'] as Timestamp).toDate())) {
+      throw const CleanupEvidenceRejection(
+        'Bukti hanya untuk kerja bakti yang sudah dijadwalkan dan tiba waktunya.',
+      );
+    }
+  }
+
+  Future<void> _ensureCleanupPhoto(Reference reference, Uint8List bytes) async {
+    final Uint8List existing;
+    try {
+      existing = await _readPrivatePhoto(reference);
+    } on FirebaseException catch (error) {
+      if (error.code != 'object-not-found') rethrow;
+      await reference.putData(
+        bytes,
+        SettableMetadata(contentType: 'image/jpeg'),
+      );
+      return;
+    }
+    if (!listEquals(existing, bytes)) {
+      throw const CleanupEvidenceRejection(
+        'Foto untuk percobaan bukti ini tidak cocok.',
+      );
+    }
+  }
+
+  @override
+  Future<Uint8List> loadPhoto(String uid, SavedReport report) async {
+    final expectedPath = 'reports/$uid/${report.id}/before.jpg';
+    if (report.photoPath != expectedPath) {
+      throw const ReportFailure('Foto laporan tidak valid.');
+    }
+    return _readPrivatePhoto(_storage.ref(expectedPath));
+  }
+
+  @override
+  Future<Uint8List> loadCleanupPhoto(String uid, SavedReport report) async {
+    final path = report.cleanupEvidence?.photoPath;
+    if (path == null) throw const ReportFailure('Foto bukti tidak valid.');
+    final parts = path.split('/');
+    if (parts.length != 6 ||
+        path != cleanupEvidencePhotoPath(uid, report.id, parts[4])) {
+      throw const ReportFailure('Foto bukti tidak valid.');
+    }
+    return _readPrivatePhoto(_storage.ref(path));
+  }
+
+  Future<Uint8List> _readPrivatePhoto(Reference photo) async {
+    const invalidPhoto = ReportFailure('Foto laporan tidak valid.');
     final metadata = await photo.getMetadata();
     final size = metadata.size;
     if (metadata.contentType != 'image/jpeg' ||
@@ -197,6 +340,19 @@ class FirebaseReportRepository implements ReportRepository {
       createdAt: (data['createdAt'] as Timestamp).toDate(),
       photoPath: photoPath is String ? photoPath : null,
       action: committedAction ?? _readAction(data['action']),
+      cleanupEvidence: _readCleanupEvidence(data['cleanupEvidence']),
+    );
+  }
+
+  CleanupEvidence? _readCleanupEvidence(Object? value) {
+    if (value == null) return null;
+    final data = value as Map<String, dynamic>;
+    return CleanupEvidence(
+      photoPath: data['photoPath'] as String,
+      capturedAt: (data['capturedAt'] as Timestamp).toDate(),
+      submittedAt: (data['submittedAt'] as Timestamp).toDate(),
+      distanceMeters: (data['distanceMeters'] as num).toDouble(),
+      accuracyMeters: (data['accuracyMeters'] as num).toDouble(),
     );
   }
 

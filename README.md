@@ -24,6 +24,17 @@ ulangi dengan data yang sama atau pilih **Periksa laporan di server**. Buka
 ulang detail untuk melihat data terbaru; segarkan riwayat atau peta untuk
 melihat status terbaru di daftar.
 
+Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
+**Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**
+untuk memotret dan meminta pembacaan GPS baru. Tidak ada pilihan galeri atau
+koreksi pin bukti. Tinjauan menampilkan akurasi dan jarak dari titik laporan
+yang tersimpan. Jarak ≤50 m ditandai sesuai; jarak >50 m tetap bisa dikirim.
+**Kirim bukti pembersihan** mengubah status menjadi `Menunggu Verifikasi`
+setelah server mengonfirmasi. **Coba kirim ulang bukti** menggunakan foto dan
+ID yang sama jika hasil belum pasti; draf tetap tersedia saat pindah tab atau
+membuka kembali detail dalam sesi akun yang sama. Pemilik tetap bisa menarik
+publikasi. Peserta yang sudah bergabung tetap memiliki jadwal dan titik temu.
+
 Kerja bakti tetap privat sampai pemilik mengonfirmasi **Bagikan aksi** (terbuka)
 atau **Khusus undangan** pada detail laporan. Untuk aksi terbuka, pilih
 **Wilayah umum** secara manual: Kota Yogyakarta, Kabupaten
@@ -184,6 +195,31 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   Jadwal harus setelah waktu server dan paling jauh 365 hari dari waktu server.
   Aksi yang tersimpan tidak dapat diubah atau ditambahkan lagi. Pengiriman
   ulang laporan yang sama tidak mengubah aksi atau statusnya.
+- Bukti pembersihan hanya bisa dikirim pemilik aksi `kerja_bakti` yang masih
+  `Aksi Berjalan`, setelah `scheduledAt` tiba menurut waktu server. Pembacaan
+  GPS harus segar dan waktu fix berada dalam ±20 detik dari waktu rana.
+  Aplikasi menghitung jarak Haversine ke titik laporan tersimpan dan memakai
+  jarak mentah untuk ambang 50 m, sebelum pembulatan tampilan.
+- Transaksi bukti mengubah status dan menambahkan `cleanupEvidence` dengan
+  tepat lima field: `photoPath`, `capturedAt`, `submittedAt`, `distanceMeters`,
+  dan `accuracyMeters`. Semua field laporan lain tetap. `submittedAt` adalah
+  waktu server; `capturedAt` harus antara jadwal dan waktu server +5 menit.
+  Koordinat GPS bukti, EXIF, dan URL unduhan tidak disimpan oleh aplikasi.
+- JPEG bukti privat berada di `reports/{uid}/{reportId}/evidence/{attemptId}/after.jpg`
+  (ID percobaan 20 karakter alfanumerik). Storage mengizinkan get dan create
+  oleh pemilik; create mengecek tipe dan ukuran metadata serta status, jenis,
+  dan jadwal laporan melalui Firestore. Percobaan ulang membaca JPEG secara
+  terautentikasi dengan batas ukuran dan membandingkan byte sebelum memakai
+  blob yang sudah ada. Transaksi hanya berjalan dengan satu percobaan SDK;
+  hasil diperiksa lewat snapshot server tanpa cache atau penulisan tertunda.
+  Jika dua percobaan bersaing, hanya satu yang tercatat pada laporan; blob
+  yang tidak tercatat bisa tersisa dan klien tidak bisa menghapusnya.
+- Firestore tidak dapat memastikan blob bukti ada, dan Storage hanya mengecek
+  tipe metadata, bukan isi JPEG. Kamera, waktu rana, pembacaan GPS, jarak, dan
+  akurasi berasal dari klien dan tidak teratestasi. Status `Menunggu Verifikasi`
+  belum berarti bukti disetujui; pemeriksaan admin belum tersedia. Ringkasan
+  publik dan undangan tetap berisi tiga field sebelumnya, tanpa status atau
+  data bukti. Jadwal yang telah tiba menutup publikasi, undangan, dan gabung baru.
 - Berbagi aksi menambahkan `listingId` sekali ke laporan privat. Transaksi yang
   sama membuat `workPartyListings/{id}` dengan tepat tiga kolom: `scheduledAt`
   (timestamp persis dari aksi privat), `timeZone` (zona waktu aksi privat), dan

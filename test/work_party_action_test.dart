@@ -24,29 +24,42 @@ const _time = 'Waktu (HH:mm)';
 const _meetingPoint = 'Titik temu';
 const _quota = 'Kuota relawan (1–100)';
 
-SavedReport _report({WorkPartyAction? action}) => SavedReport(
-  id: 'member_report',
-  category: 'Plastik',
-  volume: 'Kecil',
-  status: action == null ? reportedStatus : actionInProgressStatus,
-  description: 'Botol plastik',
-  location: const ReportLocation(-7.12, 112.12, 12.5),
-  capturedAt: DateTime.utc(2026, 12, 15),
-  createdAt: DateTime.utc(2026, 12, 16),
-  photoPath: 'reports/member/member_report/before.jpg',
-  action: action,
-);
+SavedReport _report({WorkPartyAction? action, CleanupEvidence? evidence}) =>
+    SavedReport(
+      id: 'member_report',
+      category: 'Plastik',
+      volume: 'Kecil',
+      status: evidence != null
+          ? awaitingVerificationStatus
+          : action == null
+          ? reportedStatus
+          : actionInProgressStatus,
+      description: 'Botol plastik',
+      location: const ReportLocation(-7.12, 112.12, 12.5),
+      capturedAt: DateTime.utc(2026, 12, 15),
+      createdAt: DateTime.utc(2026, 12, 16),
+      photoPath: 'reports/member/member_report/before.jpg',
+      action: action,
+      cleanupEvidence: evidence,
+    );
 
 Future<FakeAuthService> _openApp(
   WidgetTester tester,
-  FakeReportRepository repository,
-) async {
+  FakeReportRepository repository, {
+  FakeReportCamera? camera,
+  FakeReportLocator? locator,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final auth = FakeAuthService(_user);
   addTearDown(auth.dispose);
   await tester.pumpWidget(
     MyApp(
       auth: auth,
-      reports: fakeReportServices(repository: repository),
+      reports: fakeReportServices(
+        repository: repository,
+        camera: camera,
+        locator: locator,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -98,6 +111,223 @@ Future<void> _fillFuture(WidgetTester tester) async {
 }
 
 void main() {
+  for (final deferCamera in [false, true]) {
+    testWidgets(
+      'Evidence keeps no preview when ${deferCamera ? 'camera' : 'preflight'} completes inactive',
+      (tester) async {
+        final report = _report(
+          action: WorkPartyAction(
+            scheduledAt: DateTime.now().subtract(const Duration(minutes: 1)),
+            timeZone: WorkPartyTimeZone.wib,
+            meetingPoint: 'Balai warga',
+            volunteerQuota: 4,
+          ),
+        );
+        final repository = FakeReportRepository()
+          ..onList = ((_, _) async => ReportPage([report]))
+          ..onGet = ((_, _) async => report)
+          ..onPhoto = ((_, _) async => throw const ReportFailure('offline'));
+        final camera = FakeReportCamera();
+        final locator = FakeReportLocator();
+        final preflight = Completer<void>();
+        final cameraOpen = Completer<ReportCameraSession>();
+        final lateSession = FakeReportCameraSession();
+        var openCalls = 0;
+        locator.onPrepareEvidenceLocation = () => preflight.future;
+        camera.onOpen = () async {
+          openCalls++;
+          return deferCamera ? cameraOpen.future : lateSession;
+        };
+        await _openApp(tester, repository, camera: camera, locator: locator);
+        await _tap(tester, find.text('Aksi Saya'));
+        await _tap(tester, find.text('Plastik'));
+        final open = find.text('Ambil bukti pembersihan');
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pump();
+        if (deferCamera) {
+          preflight.complete();
+          await tester.pump();
+          expect(openCalls, 1);
+        }
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        if (deferCamera) {
+          cameraOpen.complete(lateSession);
+        } else {
+          preflight.complete();
+        }
+        // Frames may stop while inactive; let completion callbacks run first.
+        await tester.pump();
+        final callsWhileInactive = openCalls;
+        final closedWhileInactive = lateSession.closed;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(callsWhileInactive, deferCamera ? 1 : 0);
+        if (deferCamera) expect(closedWhileInactive, isTrue);
+        expect(find.text('Ambil foto sesudah'), findsNothing);
+        camera.onOpen = null;
+        await _tap(tester, open);
+        expect(find.text('Ambil foto sesudah'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('Only a due work party offers proof from report detail', (
+    tester,
+  ) async {
+    final repository = FakeReportRepository();
+    final now = DateTime.now().toUtc();
+    var report = _report(
+      action: WorkPartyAction(
+        scheduledAt: now.subtract(const Duration(minutes: 1)),
+        timeZone: WorkPartyTimeZone.wib,
+        meetingPoint: 'Balai warga',
+        volunteerQuota: 4,
+      ),
+    );
+    repository.onList = (_, _) async => ReportPage([report]);
+    repository.onGet = (_, _) async => report;
+    repository.onPhoto = (_, _) async => throw const ReportFailure('offline');
+    final camera = FakeReportCamera();
+    final locator = FakeReportLocator()
+      ..fixTime = () => now.add(const Duration(seconds: 21));
+    var gpsRequests = 0;
+    final permission = Completer<void>();
+    locator.onPrepareEvidenceLocation = () => permission.future;
+    locator.onLocate = () async {
+      gpsRequests++;
+      return const ReportLocation(-7.121, 112.12, 13.5);
+    };
+    final attempts = <CleanupEvidenceDraft>[];
+    repository.onSubmitCleanupEvidence = (uid, id, draft) async {
+      attempts.add(draft);
+      if (attempts.length <= 2) throw StateError('Response lost');
+      if (attempts.length == 3) {
+        throw const CleanupEvidenceRejection('Server confirmed no receipt.');
+      }
+      report = _report(
+        action: report.action,
+        evidence: CleanupEvidence(
+          photoPath: cleanupEvidencePhotoPath(uid, id, draft.attemptId),
+          capturedAt: draft.photo.capturedAt,
+          submittedAt: now,
+          distanceMeters: draft.distanceMeters,
+          accuracyMeters: draft.accuracyMeters,
+        ),
+      );
+      return (report: report, conflict: false);
+    };
+    await _openApp(tester, repository, camera: camera, locator: locator);
+    await _tap(tester, find.text('Aksi Saya'));
+    await _tap(tester, find.text('Plastik'));
+    expect(find.text('Ambil bukti pembersihan'), findsOneWidget);
+    final open = find.text('Ambil bukti pembersihan');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pump();
+    expect(camera.session, isNull);
+    expect(find.text('Ambil foto sesudah'), findsNothing);
+    expect(gpsRequests, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    permission.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Ambil foto sesudah'), findsOneWidget);
+    final bytes = (await FakeReportCameraSession().takePhoto()).jpeg;
+    final pendingPhoto = Completer<ReportPhoto>();
+    camera.session!.onCapture = () => pendingPhoto.future;
+    final shutter = find.text('Ambil foto sesudah');
+    await tester.ensureVisible(shutter);
+    await tester.tap(shutter);
+    await tester.pump();
+    expect(gpsRequests, 1);
+    pendingPhoto.complete(ReportPhoto(bytes, now));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('maksimal 20 detik'), findsOneWidget);
+    expect(find.text('Kirim bukti pembersihan'), findsNothing);
+
+    locator.fixTime = () => now.subtract(const Duration(seconds: 20));
+    await _tap(tester, find.text('Ambil bukti pembersihan'));
+    camera.session!.onCapture = () async => ReportPhoto(bytes, now);
+    await _tap(tester, find.text('Ambil foto sesudah'));
+    expect(
+      find.text('Lokasi di luar batas (>50 m). Bukti tetap dapat dikirim.'),
+      findsOneWidget,
+    );
+    expect(find.text('Akurasi GPS bukti: ±13.5 m'), findsOneWidget);
+    await _tap(tester, find.text('Kirim bukti pembersihan'));
+    expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
+    expect(find.text('Ambil ulang bukti'), findsNothing);
+
+    await _tap(tester, find.byTooltip('Kembali ke daftar laporan'));
+    await _tap(tester, find.text('Plastik'));
+    await _tap(tester, find.text('Coba kirim ulang bukti'));
+    expect(attempts.last, same(attempts.first));
+    expect(find.text('Ambil ulang bukti'), findsNothing);
+    await _tap(tester, find.text('Coba kirim ulang bukti'));
+    expect(attempts.last, same(attempts.first));
+    expect(find.text('Ambil ulang bukti'), findsOneWidget);
+    await _tap(tester, find.text('Ambil ulang bukti'));
+    await _tap(tester, find.text('Ambil bukti pembersihan'));
+    camera.session!.onCapture = () async => ReportPhoto(bytes, now);
+    await _tap(tester, find.text('Ambil foto sesudah'));
+    await _tap(tester, find.text('Kirim bukti pembersihan'));
+    expect(attempts.last.attemptId, isNot(attempts.first.attemptId));
+    expect(attempts.last.distanceMeters, closeTo(111.3, .2));
+    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+    expect(find.text('Bukti pembersihan dikirim.'), findsOneWidget);
+  });
+
+  testWidgets('Inactive while pairing discards late photo and GPS', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final report = _report(
+      action: WorkPartyAction(
+        scheduledAt: now.subtract(const Duration(minutes: 1)),
+        timeZone: WorkPartyTimeZone.wib,
+        meetingPoint: 'Balai warga',
+        volunteerQuota: 4,
+      ),
+    );
+    final repository = FakeReportRepository()
+      ..onList = ((_, _) async => ReportPage([report]))
+      ..onGet = ((_, _) async => report)
+      ..onPhoto = ((_, _) async => throw const ReportFailure('offline'));
+    final camera = FakeReportCamera();
+    final locator = FakeReportLocator()..fixTime = () => now;
+    final pendingFix = Completer<ReportLocation>();
+    locator.onLocate = () => pendingFix.future;
+    await _openApp(tester, repository, camera: camera, locator: locator);
+    await _tap(tester, find.text('Aksi Saya'));
+    await _tap(tester, find.text('Plastik'));
+    await _tap(tester, find.text('Ambil bukti pembersihan'));
+    final session = camera.session!;
+    final pendingPhoto = Completer<ReportPhoto>();
+    session.onCapture = () => pendingPhoto.future;
+    final shutter = find.text('Ambil foto sesudah');
+    await tester.ensureVisible(shutter);
+    await tester.tap(shutter);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    final closedOnInactive = session.closed;
+    final bytes = (await FakeReportCameraSession().takePhoto()).jpeg;
+    pendingPhoto.complete(ReportPhoto(bytes, now));
+    pendingFix.complete(report.location);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(closedOnInactive, isTrue);
+    expect(find.text('Kirim bukti pembersihan'), findsNothing);
+    expect(repository.idCalls, 0);
+  });
+
   test(
     'Selected zones convert from wall time and format across UTC midnight',
     () {
@@ -251,6 +481,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_success), findsOneWidget);
       expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
+      expect(find.text('Ambil bukti pembersihan'), findsNothing);
       expect(find.text('Titik temu: Balai warga'), findsOneWidget);
       expect(find.text('Kuota relawan: 100'), findsOneWidget);
       expect(find.text('Foto laporan tidak dapat dimuat.'), findsOneWidget);

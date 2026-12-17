@@ -7,29 +7,40 @@ class _LocationPlatform extends GeolocatorPlatform {
   Duration age = Duration.zero;
   double latitude = -7;
   double accuracy = 12.5;
+  LocationPermission permission = LocationPermission.whileInUse;
+  int permissionRequests = 0;
+  int positionRequests = 0;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async => permission;
+
+  @override
+  Future<LocationPermission> requestPermission() async {
+    permissionRequests++;
+    return permission = LocationPermission.whileInUse;
+  }
 
   @override
   Future<Position> getCurrentPosition({
     LocationSettings? locationSettings,
-  }) async => Position(
-    latitude: latitude,
-    longitude: 112,
-    timestamp: DateTime.now().subtract(age),
-    accuracy: accuracy,
-    altitude: 0,
-    altitudeAccuracy: 0,
-    heading: 0,
-    headingAccuracy: 0,
-    speed: 0,
-    speedAccuracy: 0,
-  );
+  }) async {
+    positionRequests++;
+    return Position(
+      latitude: latitude,
+      longitude: 112,
+      timestamp: DateTime.now().subtract(age),
+      accuracy: accuracy,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+  }
 }
 
 void main() {
@@ -73,4 +84,22 @@ void main() {
     platform.accuracy = double.infinity;
     await expectLater(locator.locate(), throwsA(isA<ReportFailure>()));
   });
+
+  test(
+    'Evidence prepares native permission before requesting a shutter fix',
+    () async {
+      platform.permission = LocationPermission.denied;
+      await locator.prepareEvidenceLocation();
+      expect(platform.permissionRequests, 1);
+      expect(platform.positionRequests, 0);
+      await locator.locateFix();
+      expect(platform.permissionRequests, 1);
+      expect(platform.positionRequests, 1);
+
+      platform.permission = LocationPermission.denied;
+      await expectLater(locator.locateFix(), throwsA(isA<ReportFailure>()));
+      expect(platform.permissionRequests, 1);
+      expect(platform.positionRequests, 1);
+    },
+  );
 }

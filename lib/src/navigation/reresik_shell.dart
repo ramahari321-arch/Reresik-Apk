@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
+import '../report/report_cleanup_section.dart';
 import '../report/report_detail_screen.dart';
 import '../report/report_screen.dart';
 import '../sharing/my_joined_work_parties.dart';
@@ -60,12 +61,16 @@ class _ReresikShellState extends State<ReresikShell> {
   bool _showJoined = false;
   bool _showInvitations = false;
   final _sharing = <String, ReportSharingState>{};
+  final _cleanupAttempts = <String, CleanupEvidenceAttempt>{};
 
   @override
   void didUpdateWidget(ReresikShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uid != widget.uid || oldWidget.listings != widget.listings) {
       _disposeSharing();
+    }
+    if (oldWidget.uid != widget.uid || oldWidget.reports != widget.reports) {
+      _disposeCleanupAttempts();
     }
     if (oldWidget.uid != widget.uid) {
       _detailId = null;
@@ -77,6 +82,7 @@ class _ReresikShellState extends State<ReresikShell> {
   @override
   void dispose() {
     _disposeSharing();
+    _disposeCleanupAttempts();
     super.dispose();
   }
 
@@ -85,6 +91,13 @@ class _ReresikShellState extends State<ReresikShell> {
       state.dispose();
     }
     _sharing.clear();
+  }
+
+  void _disposeCleanupAttempts() {
+    for (final attempt in _cleanupAttempts.values) {
+      attempt.dispose();
+    }
+    _cleanupAttempts.clear();
   }
 
   void _select(_Section section) {
@@ -196,10 +209,13 @@ class _ReresikShellState extends State<ReresikShell> {
     final id = _detailId;
     if (repository != null && id != null) {
       return ReportDetailScreen(
-        key: ValueKey((widget.uid, repository, listings, id)),
+        key: ValueKey((widget.uid, widget.reports, listings, id)),
         uid: widget.uid,
         reportId: id,
         repository: repository,
+        evidenceServices: widget.reports,
+        cleanupAttempt: () =>
+            _cleanupAttempts.putIfAbsent(id, CleanupEvidenceAttempt.new),
         enrollments: widget.enrollments,
         sharing: listings == null
             ? null

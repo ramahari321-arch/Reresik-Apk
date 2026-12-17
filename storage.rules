@@ -1,18 +1,34 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    function isOwner(uid, reportId) {
+      return request.auth != null && request.auth.uid == uid
+        && reportId.size() == uid.size() + 21
+        && reportId[0:uid.size() + 1] == uid + '_'
+        && reportId[uid.size() + 1:].matches('[a-zA-Z0-9]{20}');
+    }
+
+    function isNewJpeg() {
+      return resource == null && request.resource.contentType == 'image/jpeg'
+        && request.resource.size > 0 && request.resource.size <= 1024 * 1024;
+    }
+
     match /reports/{uid}/{reportId}/before.jpg {
-      function isOwner() {
-        return request.auth != null && request.auth.uid == uid
-          && reportId.size() == uid.size() + 21
-          && reportId[0:uid.size() + 1] == uid + '_'
-          && reportId[uid.size() + 1:].matches('[a-zA-Z0-9]{20}');
+      allow get: if isOwner(uid, reportId);
+      allow create: if isOwner(uid, reportId) && isNewJpeg();
+    }
+
+    match /reports/{uid}/{reportId}/evidence/{attemptId}/after.jpg {
+      function canSubmitEvidence() {
+        let report = firestore.get(/databases/(default)/documents/reports/$(reportId)).data;
+        return report.uid == uid && report.status == 'Aksi Berjalan'
+          && report.action.kind == 'kerja_bakti' && report.action.scheduledAt is timestamp
+          && report.action.scheduledAt <= request.time;
       }
 
-      allow get: if isOwner();
-      allow create: if isOwner() && resource == null
-        && request.resource.contentType == 'image/jpeg'
-        && request.resource.size > 0 && request.resource.size <= 1024 * 1024;
+      allow get: if isOwner(uid, reportId) && attemptId.matches('[a-zA-Z0-9]{20}');
+      allow create: if isOwner(uid, reportId) && attemptId.matches('[a-zA-Z0-9]{20}')
+        && isNewJpeg() && canSubmitEvidence();
     }
   }
 }

@@ -46,6 +46,22 @@ service cloud.firestore {
       return id is string && id.matches('[a-zA-Z0-9]{20}');
     }
 
+    function validCleanupEvidence(evidence, reportId, scheduledAt) {
+      let fields = ['photoPath', 'capturedAt', 'submittedAt', 'distanceMeters', 'accuracyMeters'];
+      let prefix = 'reports/' + request.auth.uid + '/' + reportId + '/evidence/';
+      return evidence is map && evidence.keys().hasOnly(fields) && evidence.keys().hasAll(fields)
+        && evidence.photoPath is string && evidence.photoPath.size() == prefix.size() + 30
+        && evidence.photoPath[0:prefix.size()] == prefix
+        && evidence.photoPath[prefix.size():].matches('[a-zA-Z0-9]{20}/after[.]jpg')
+        && evidence.submittedAt == request.time
+        && evidence.capturedAt is timestamp && evidence.capturedAt >= scheduledAt
+        && evidence.capturedAt <= request.time + duration.value(5, 'm')
+        && evidence.distanceMeters is number && evidence.distanceMeters >= 0
+        && evidence.distanceMeters <= 20100000
+        && evidence.accuracyMeters is number && evidence.accuracyMeters >= 0
+        && evidence.accuracyMeters <= 40075000;
+    }
+
     function validListing(data, action) {
       let fields = ['scheduledAt', 'timeZone', 'areaCode'];
       return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
@@ -161,6 +177,17 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'action'])
         && request.resource.data.status == 'Aksi Berjalan'
         && validWorkParty(request.resource.data.action);
+      allow update: if ownsId(reportId)
+        && resource.data.uid == request.auth.uid
+        && resource.data.status == 'Aksi Berjalan'
+        && !resource.data.keys().hasAny(['cleanupEvidence'])
+        && resource.data.action.kind == 'kerja_bakti'
+        && resource.data.action.scheduledAt is timestamp
+        && resource.data.action.scheduledAt <= request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cleanupEvidence'])
+        && request.resource.data.status == 'Menunggu Verifikasi'
+        && validCleanupEvidence(request.resource.data.cleanupEvidence, reportId,
+          resource.data.action.scheduledAt);
       allow update: if request.resource.data.get('invitationOnly', false) == true
         ? createsPrivatePointer(reportId, resource.data, request.resource.data)
         : createsPublication(reportId, request.resource.data.listingId,
@@ -210,8 +237,11 @@ service cloud.firestore {
       function sendsInvitation() {
         let summaryPath = invitationListingPath(listingId);
         let listing = get(summaryPath).data;
+        let reportId = get(listingLinkPath(listingId)).data.reportId;
+        let report = get(reportPath(reportId)).data;
         return uid.matches('[A-Za-z0-9]{28}') && uid != request.auth.uid
-          && ownsPrivateListing(listingId)
+          && ownsId(reportId) && ownsPrivateReport(report, listingId)
+          && report.status == 'Aksi Berjalan'
           && listing.scheduledAt > request.time && existsAfter(summaryPath)
           && request.resource.data == {'scheduledAt': listing.scheduledAt,
             'timeZone': listing.timeZone, 'areaCode': listing.areaCode,
@@ -252,6 +282,7 @@ service cloud.firestore {
       return listing.scheduledAt > request.time && existsAfter(listingPath)
         && (isPublic || exists(invitationPath(request.auth.uid, listingId)))
         && link.reportId is string && !ownsId(link.reportId)
+        && get(reportPath(link.reportId)).data.status == 'Aksi Berjalan'
         && before.volunteerQuota is int && before.volunteerQuota >= 1 && before.volunteerQuota <= 100
         && before.volunteerCount is int && before.volunteerCount >= 0
         && before.volunteerCount < before.volunteerQuota
@@ -284,8 +315,10 @@ service cloud.firestore {
 
       allow get: if request.auth != null && validListingId(listingId)
         && (exists(/databases/$(database)/documents/workPartyListings/$(listingId))
-          || (canReadPrivateListing(listingId)
-            && get(invitationListingPath(listingId)).data.scheduledAt > request.time));
+          || (exists(invitationListingPath(listingId))
+            && (ownsPrivateListing(listingId)
+              || (exists(invitationPath(request.auth.uid, listingId))
+                && get(invitationListingPath(listingId)).data.scheduledAt > request.time))));
       allow create: if request.auth != null && validListingId(listingId)
         && (exists(listingLinkPath(listingId)) ? createsEnrollment() : createsPrivateEnrollment());
       allow update: if request.auth != null && validListingId(listingId) && incrementsEnrollment();

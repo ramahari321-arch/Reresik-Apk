@@ -11,6 +11,7 @@ const reportDescriptionLimit = 500;
 const reportDescriptionByteLimit = 2000;
 const reportedStatus = 'Dilaporkan';
 const actionInProgressStatus = 'Aksi Berjalan';
+const awaitingVerificationStatus = 'Menunggu Verifikasi';
 
 enum WasteCategory {
   organic('Organik'),
@@ -91,6 +92,7 @@ class SavedReport {
     required this.createdAt,
     required this.photoPath,
     this.action,
+    this.cleanupEvidence,
   });
 
   final String id;
@@ -103,6 +105,50 @@ class SavedReport {
   final DateTime createdAt;
   final String? photoPath;
   final WorkPartyAction? action;
+  final CleanupEvidence? cleanupEvidence;
+}
+
+const cleanupEvidenceFixWindow = Duration(seconds: 20);
+const cleanupEvidenceSuitableDistance = 50.0;
+const cleanupEvidenceMaxDistance = 20100000.0;
+final _cleanupEvidenceAttemptId = RegExp(r'^[A-Za-z0-9]{20}$');
+
+String cleanupEvidencePhotoPath(String uid, String reportId, String attemptId) {
+  if (attemptId.length != 20 ||
+      !_cleanupEvidenceAttemptId.hasMatch(attemptId)) {
+    throw const ReportFailure('ID percobaan bukti tidak valid.');
+  }
+  return 'reports/$uid/$reportId/evidence/$attemptId/after.jpg';
+}
+
+class CleanupEvidenceDraft {
+  const CleanupEvidenceDraft({
+    required this.attemptId,
+    required this.photo,
+    required this.distanceMeters,
+    required this.accuracyMeters,
+  });
+
+  final String attemptId;
+  final ReportPhoto photo;
+  final double distanceMeters;
+  final double accuracyMeters;
+}
+
+class CleanupEvidence {
+  const CleanupEvidence({
+    required this.photoPath,
+    required this.capturedAt,
+    required this.submittedAt,
+    required this.distanceMeters,
+    required this.accuracyMeters,
+  });
+
+  final String photoPath;
+  final DateTime capturedAt;
+  final DateTime submittedAt;
+  final double distanceMeters;
+  final double accuracyMeters;
 }
 
 abstract interface class ReportCursor {}
@@ -140,7 +186,13 @@ class WorkPartyRejection extends ReportFailure {
   const WorkPartyRejection(super.message);
 }
 
+/// This draft was definitively rejected without an accepted receipt.
+class CleanupEvidenceRejection extends ReportFailure {
+  const CleanupEvidenceRejection(super.message);
+}
+
 typedef WorkPartyResult = ({SavedReport report, bool conflict});
+typedef CleanupEvidenceResult = ({SavedReport report, bool conflict});
 
 abstract interface class ReportCamera {
   Future<ReportCameraSession> open({ValueListenable<bool>? cancelled});
@@ -160,6 +212,8 @@ abstract interface class ReportCameraSession {
 
 abstract interface class ReportLocator {
   Future<ReportLocation> locate();
+  Future<void> prepareEvidenceLocation();
+  Future<({ReportLocation location, DateTime fixedAt})> locateFix();
 }
 
 abstract interface class ReportRepository {
@@ -178,6 +232,13 @@ abstract interface class ReportRepository {
     WorkPartyAction action,
   );
   Future<Uint8List> loadPhoto(String uid, SavedReport report);
+  String newEvidenceAttemptId();
+  Future<CleanupEvidenceResult> submitCleanupEvidence(
+    String uid,
+    String id,
+    CleanupEvidenceDraft draft,
+  );
+  Future<Uint8List> loadCleanupPhoto(String uid, SavedReport report);
 }
 
 class ReportServices {

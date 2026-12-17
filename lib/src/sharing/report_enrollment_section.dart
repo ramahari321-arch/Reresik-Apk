@@ -11,6 +11,7 @@ class ReportEnrollmentSection extends StatefulWidget {
     required this.reportId,
     required this.listing,
     this.privateRepository,
+    this.canActivate = true,
   });
 
   final WorkPartyEnrollmentRepository repository;
@@ -18,6 +19,7 @@ class ReportEnrollmentSection extends StatefulWidget {
   final String reportId;
   final WorkPartyListing listing;
   final WorkPartyPrivateEnrollmentRepository? privateRepository;
+  final bool canActivate;
 
   @override
   State<ReportEnrollmentSection> createState() =>
@@ -45,7 +47,12 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
   );
 
   Future<void> _activate() async {
-    if (!_confirming || !_checked || _enrollment != null) return;
+    if (!widget.canActivate ||
+        !_confirming ||
+        !_checked ||
+        _enrollment != null) {
+      return;
+    }
     if (!widget.listing.scheduledAt.isAfter(DateTime.now())) {
       await _check();
       return;
@@ -120,6 +127,8 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
           TextButton(onPressed: _check, child: const Text('Segarkan kuota')),
       ] else if (widget.privateRepository != null)
         const Text('Pendaftaran khusus undangan tidak tersedia.')
+      else if (!widget.canActivate)
+        const Text('Pendaftaran sudah ditutup.')
       else if (_confirming) ...[
         const Text(
           'Akun yang masuk dapat melihat kuota dan jumlah relawan pada aksi terbuka. '

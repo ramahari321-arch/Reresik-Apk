@@ -143,11 +143,13 @@ class ReportSharingSection extends StatefulWidget {
     required this.state,
     required this.action,
     this.enrollments,
+    this.canManageSignups = true,
   });
 
   final ReportSharingState state;
   final WorkPartyAction action;
   final WorkPartyEnrollmentRepository? enrollments;
+  final bool canManageSignups;
 
   @override
   State<ReportSharingSection> createState() => _ReportSharingSectionState();
@@ -171,6 +173,7 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
   Future<void> _checkPublication() => _state.check(widget.action.scheduledAt);
 
   void _confirmPublish() {
+    if (!widget.canManageSignups) return;
     setState(() {
       _previewing = false;
       _selectingArea = false;
@@ -209,7 +212,9 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
     listenable: _state,
     builder: (context, _) {
       final publication = _state.publication;
-      final scheduleIsUpcoming = _state.canPublish(widget.action.scheduledAt);
+      final scheduleIsUpcoming =
+          widget.canManageSignups &&
+          _state.canPublish(widget.action.scheduledAt);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -270,6 +275,7 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                   uid: _state.uid,
                   reportId: _state.reportId,
                   listing: listing,
+                  canActivate: widget.canManageSignups,
                   privateRepository: publication.invitationOnly
                       ? repository as WorkPartyPrivateEnrollmentRepository
                       : null,
@@ -319,7 +325,7 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                     ? 'Aksi khusus undangan telah ditarik dan tidak dapat dibuka lagi.'
                     : 'Aksi terbuka telah ditarik dan tidak dapat dibagikan lagi.',
               ),
-          ] else ...[
+          ] else if (widget.canManageSignups) ...[
             if (_previewing) ...[
               Text(
                 _invitationOnly
