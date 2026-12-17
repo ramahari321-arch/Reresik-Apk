@@ -80,6 +80,69 @@ service cloud.firestore {
         && get(reportPath).data.listingId == listingId;
     }
 
+    function invitationListingPath(listingId) {
+      return /databases/$(database)/documents/workPartyInvitationListings/$(listingId);
+    }
+
+    function listingLinkPath(listingId) {
+      return /databases/$(database)/documents/workPartyListingLinks/$(listingId);
+    }
+
+    function invitationPath(uid, listingId) {
+      return /databases/$(database)/documents/users/$(uid)/workPartyInvitations/$(listingId);
+    }
+
+    function reportPath(reportId) {
+      return /databases/$(database)/documents/reports/$(reportId);
+    }
+
+    function ownsPrivateReport(report, id) {
+      return report.uid == request.auth.uid && report.listingId == id
+        && report.get('invitationOnly', false) == true;
+    }
+
+    function ownsPrivateListing(id) {
+      let reportId = get(listingLinkPath(id)).data.reportId;
+      return ownsId(reportId) && ownsPrivateReport(get(reportPath(reportId)).data, id);
+    }
+
+    function canReadPrivateListing(id) {
+      return exists(invitationPath(request.auth.uid, id)) || ownsPrivateListing(id);
+    }
+
+    function createsPrivatePointer(reportId, before, after) {
+      let id = after.listingId;
+      return ownsId(reportId) && validListingId(id)
+        && before.uid == request.auth.uid && before.status == 'Aksi Berjalan'
+        && !before.keys().hasAny(['listingId', 'invitationOnly'])
+        && validWorkParty(before.action)
+        && after.diff(before).affectedKeys().hasOnly(['listingId', 'invitationOnly'])
+        && after.invitationOnly == true
+        && !exists(invitationListingPath(id)) && !exists(listingLinkPath(id))
+        && getAfter(listingLinkPath(id)).data == {'reportId': reportId}
+        && validListing(getAfter(invitationListingPath(id)).data, before.action);
+    }
+
+    // Split validation between writes. The pointer requires a new link and
+    // summary; the summary requires both new companions; each companion
+    // verifies its own canonical value against the new private pointer.
+    function createsPrivateSummary(id, summary) {
+      let reportId = getAfter(listingLinkPath(id)).data.reportId;
+      let before = get(reportPath(reportId)).data;
+      let after = getAfter(reportPath(reportId)).data;
+      let enrollment = /databases/$(database)/documents/workPartyEnrollments/$(id);
+      let meeting = /databases/$(database)/documents/workPartyMeetingPoints/$(id);
+      return ownsId(reportId) && !before.keys().hasAny(['listingId'])
+        && ownsPrivateReport(after, id) && validListing(summary, before.action)
+        && !exists(enrollment) && existsAfter(enrollment)
+        && !exists(meeting) && existsAfter(meeting);
+    }
+
+    function privateActivationReport(id) {
+      let reportId = getAfter(listingLinkPath(id)).data.reportId;
+      return getAfter(reportPath(reportId)).data;
+    }
+
     match /reports/{reportId} {
       // A first transaction must be able to read its own missing document.
       // Other users cannot probe this ID, even when the document is missing.
@@ -98,8 +161,10 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'action'])
         && request.resource.data.status == 'Aksi Berjalan'
         && validWorkParty(request.resource.data.action);
-      allow update: if createsPublication(reportId, request.resource.data.listingId,
-        resource.data, request.resource.data);
+      allow update: if request.resource.data.get('invitationOnly', false) == true
+        ? createsPrivatePointer(reportId, resource.data, request.resource.data)
+        : createsPublication(reportId, request.resource.data.listingId,
+          resource.data, request.resource.data);
     }
 
     match /workPartyListings/{listingId} {
@@ -117,8 +182,52 @@ service cloud.firestore {
     }
 
     match /workPartyListingLinks/{listingId} {
+      function linksNewPublication() {
+        let reportId = request.resource.data.reportId;
+        let before = get(reportPath(reportId)).data;
+        let after = getAfter(reportPath(reportId)).data;
+        return after.get('invitationOnly', false) == true
+          ? ownsId(reportId) && !before.keys().hasAny(['listingId'])
+            && ownsPrivateReport(after, listingId)
+            && request.resource.data == {'reportId': reportId}
+          : createsPublication(reportId, listingId, before, after);
+      }
+
       allow create: if request.auth != null && validListingId(listingId)
-        && createsLinkedPublication(request.resource.data.reportId, listingId);
+        && linksNewPublication();
+    }
+
+    match /workPartyInvitationListings/{listingId} {
+      allow get: if request.auth != null && validListingId(listingId)
+        && canReadPrivateListing(listingId);
+      allow create: if request.auth != null && validListingId(listingId)
+        && createsPrivateSummary(listingId, request.resource.data);
+      allow delete: if request.auth != null && validListingId(listingId)
+        && ownsPrivateListing(listingId);
+    }
+
+    match /users/{uid}/workPartyInvitations/{listingId} {
+      function sendsInvitation() {
+        let summaryPath = invitationListingPath(listingId);
+        let listing = get(summaryPath).data;
+        return uid.matches('[A-Za-z0-9]{28}') && uid != request.auth.uid
+          && ownsPrivateListing(listingId)
+          && listing.scheduledAt > request.time && existsAfter(summaryPath)
+          && request.resource.data == {'scheduledAt': listing.scheduledAt,
+            'timeZone': listing.timeZone, 'areaCode': listing.areaCode,
+            'invitedAt': request.time};
+      }
+
+      allow get: if request.auth != null && validListingId(listingId)
+        && (request.auth.uid == uid || ownsPrivateListing(listingId));
+      allow list: if request.auth != null && request.auth.uid == uid
+        && request.query.limit is int && request.query.limit > 0 && request.query.limit <= 21;
+      allow create: if request.auth != null && validListingId(listingId) && sendsInvitation();
+    }
+
+    function validInitialEnrollment(enrollment, action) {
+      return enrollment == {'volunteerQuota': action.volunteerQuota, 'volunteerCount': 0}
+        && enrollment.volunteerQuota is int && enrollment.volunteerCount is int;
     }
 
     function startsEnrollment(listingId, enrollment, meeting) {
@@ -127,19 +236,24 @@ service cloud.firestore {
       let report = get(/databases/$(database)/documents/reports/$(reportId)).data;
       return ownsId(reportId) && report.uid == request.auth.uid
         && report.listingId == listingId && report.status == 'Aksi Berjalan'
+        && report.get('invitationOnly', false) == false
         && validWorkParty(report.action)
         && validListing(get(listingPath).data, report.action) && existsAfter(listingPath)
-        && enrollment == {'volunteerQuota': report.action.volunteerQuota, 'volunteerCount': 0}
-        && enrollment.volunteerQuota is int && enrollment.volunteerCount is int
+        && validInitialEnrollment(enrollment, report.action)
         && meeting == {'meetingPoint': report.action.meetingPoint};
     }
 
     function joinsWorkParty(listingId, before, after, registration) {
-      let listingPath = /databases/$(database)/documents/workPartyListings/$(listingId);
+      let publicPath = /databases/$(database)/documents/workPartyListings/$(listingId);
+      let isPublic = exists(publicPath);
+      let listingPath = isPublic ? publicPath : invitationListingPath(listingId);
       let listing = get(listingPath).data;
       let link = get(/databases/$(database)/documents/workPartyListingLinks/$(listingId)).data;
       return listing.scheduledAt > request.time && existsAfter(listingPath)
+        && (isPublic || exists(invitationPath(request.auth.uid, listingId)))
         && link.reportId is string && !ownsId(link.reportId)
+        && before.volunteerQuota is int && before.volunteerQuota >= 1 && before.volunteerQuota <= 100
+        && before.volunteerCount is int && before.volunteerCount >= 0
         && before.volunteerCount < before.volunteerQuota
         && after == {'volunteerQuota': before.volunteerQuota,
           'volunteerCount': before.volunteerCount + 1}
@@ -155,6 +269,12 @@ service cloud.firestore {
           && startsEnrollment(listingId, request.resource.data, getAfter(meetingPath).data);
       }
 
+      function createsPrivateEnrollment() {
+        let report = privateActivationReport(listingId);
+        return ownsPrivateReport(report, listingId)
+          && validInitialEnrollment(request.resource.data, report.action);
+      }
+
       function incrementsEnrollment() {
         let registrationPath = /databases/$(database)/documents/users/$(request.auth.uid)/workPartyRegistrations/$(listingId);
         return !exists(registrationPath)
@@ -163,8 +283,11 @@ service cloud.firestore {
       }
 
       allow get: if request.auth != null && validListingId(listingId)
-        && exists(/databases/$(database)/documents/workPartyListings/$(listingId));
-      allow create: if request.auth != null && validListingId(listingId) && createsEnrollment();
+        && (exists(/databases/$(database)/documents/workPartyListings/$(listingId))
+          || (canReadPrivateListing(listingId)
+            && get(invitationListingPath(listingId)).data.scheduledAt > request.time));
+      allow create: if request.auth != null && validListingId(listingId)
+        && (exists(listingLinkPath(listingId)) ? createsEnrollment() : createsPrivateEnrollment());
       allow update: if request.auth != null && validListingId(listingId) && incrementsEnrollment();
     }
 
@@ -175,9 +298,16 @@ service cloud.firestore {
           && startsEnrollment(listingId, getAfter(enrollmentPath).data, request.resource.data);
       }
 
+      function createsPrivateMeetingPoint() {
+        let report = privateActivationReport(listingId);
+        return ownsPrivateReport(report, listingId)
+          && request.resource.data == {'meetingPoint': report.action.meetingPoint};
+      }
+
       allow get: if request.auth != null && validListingId(listingId)
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/workPartyRegistrations/$(listingId));
-      allow create: if request.auth != null && validListingId(listingId) && createsMeetingPoint();
+      allow create: if request.auth != null && validListingId(listingId)
+        && (exists(listingLinkPath(listingId)) ? createsMeetingPoint() : createsPrivateMeetingPoint());
     }
 
     match /users/{uid}/workPartyRegistrations/{listingId} {

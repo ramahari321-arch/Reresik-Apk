@@ -6,6 +6,7 @@ import 'report_enrollment_section.dart';
 import 'work_party_enrollment.dart';
 import 'work_party_link.dart';
 import 'work_party_listing.dart';
+import 'work_party_invitation.dart';
 
 /// Keep unconfirmed attempts with the signed-in shell when leaving report detail.
 class ReportSharingState extends ChangeNotifier {
@@ -20,11 +21,16 @@ class ReportSharingState extends ChangeNotifier {
   final String uid;
   final String reportId;
   final DateTime Function() now;
+  WorkPartyInvitationRepository? get invitations =>
+      repository is WorkPartyInvitationRepository
+      ? repository as WorkPartyInvitationRepository
+      : null;
   bool _disposed = false;
   bool busy = false;
   bool checked = false;
   bool withdrawalPending = false;
   WorkPartyListingCandidate? candidate;
+  bool _privateCandidate = false;
   WorkPartyPublication? publication;
   String? message;
 
@@ -52,7 +58,11 @@ class ReportSharingState extends ChangeNotifier {
     }
   }
 
-  Future<void> publish(DateTime scheduledAt, [WorkPartyArea? area]) async {
+  Future<void> publish(
+    DateTime scheduledAt, [
+    WorkPartyArea? area,
+    bool invitationOnly = false,
+  ]) async {
     if (publication != null) return;
     if (!canPublish(scheduledAt)) {
       await check(scheduledAt);
@@ -61,9 +71,12 @@ class ReportSharingState extends ChangeNotifier {
     if (candidate == null && area == null) return;
     await _run(() async {
       final retrying = candidate != null;
+      if (!retrying) _privateCandidate = invitationOnly;
       final attempt = candidate ??= (id: repository.newId(), area: area!);
       try {
-        final result = await repository.publish(uid, reportId, attempt);
+        final result = await (_privateCandidate
+            ? invitations!.publishPrivate(uid, reportId, attempt)
+            : repository.publish(uid, reportId, attempt));
         _accept(result);
       } on WorkPartySharingRejection {
         if (!canPublish(scheduledAt)) {
@@ -78,10 +91,16 @@ class ReportSharingState extends ChangeNotifier {
   }
 
   Future<void> withdraw() async => _run(() async {
-    final id = publication!.id;
+    final current = publication!;
     withdrawalPending = true;
-    await repository.withdraw(uid, reportId, id);
-    _accept(WorkPartyPublication(id, null));
+    await repository.withdraw(uid, reportId, current.id);
+    _accept(
+      WorkPartyPublication(
+        current.id,
+        null,
+        invitationOnly: current.invitationOnly,
+      ),
+    );
   }, 'Penarikan belum dikonfirmasi server.');
 
   void _accept(WorkPartyPublication result) {
@@ -138,6 +157,7 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
   bool _selectingArea = false;
   bool _previewing = false;
   bool _confirmingWithdrawal = false;
+  bool _invitationOnly = false;
   WorkPartyArea? _area;
 
   ReportSharingState get _state => widget.state;
@@ -155,8 +175,14 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
       _previewing = false;
       _selectingArea = false;
     });
-    _state.publish(widget.action.scheduledAt, _area);
+    _state.publish(widget.action.scheduledAt, _area, _invitationOnly);
   }
+
+  void _selectArea({required bool invitationOnly}) => setState(() {
+    if (_invitationOnly != invitationOnly) _area = null;
+    _invitationOnly = invitationOnly;
+    _selectingArea = true;
+  });
 
   void _confirmWithdraw() {
     setState(() => _confirmingWithdrawal = false);
@@ -200,7 +226,11 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
             if (_state.candidate != null && scheduleIsUpcoming)
               FilledButton(
                 onPressed: () => _state.publish(widget.action.scheduledAt),
-                child: const Text('Coba bagikan ulang'),
+                child: Text(
+                  _state._privateCandidate
+                      ? 'Coba aktifkan ulang'
+                      : 'Coba bagikan ulang',
+                ),
               ),
             if (_state.withdrawalPending)
               FilledButton(
@@ -213,8 +243,22 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
             ),
           ] else if (publication != null) ...[
             if (publication.listing case final listing?) ...[
-              Text('Aksi terbuka dibagikan: ${listing.area.label}'),
-              if (widget.enrollments case final repository?)
+              Text(
+                publication.invitationOnly
+                    ? 'Aksi khusus undangan: ${listing.area.label}'
+                    : 'Aksi terbuka dibagikan: ${listing.area.label}',
+              ),
+              if (publication.invitationOnly &&
+                  scheduleIsUpcoming &&
+                  !_confirmingWithdrawal)
+                _SendInvitationForm(
+                  key: ValueKey(listing.id),
+                  state: _state,
+                  listingId: listing.id,
+                ),
+              if (widget.enrollments case final repository?
+                  when !publication.invitationOnly ||
+                      repository is WorkPartyPrivateEnrollmentRepository)
                 ReportEnrollmentSection(
                   key: ValueKey((
                     _state.uid,
@@ -226,22 +270,28 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                   uid: _state.uid,
                   reportId: _state.reportId,
                   listing: listing,
+                  privateRepository: publication.invitationOnly
+                      ? repository as WorkPartyPrivateEnrollmentRepository
+                      : null,
                 ),
-              if (currentWorkPartyUri() case final uri?) ...[
-                OutlinedButton(
-                  onPressed: () => _copy(uri, listing.id),
-                  child: const Text('Salin tautan'),
-                ),
-                if (const [
-                  'localhost',
-                  '127.0.0.1',
-                  '::1',
-                  '0.0.0.0',
-                ].contains(uri.host))
-                  const Text(
-                    'Tautan localhost hanya dapat dibuka di perangkat ini.',
+              if (!publication.invitationOnly)
+                if (currentWorkPartyUri() case final uri?) ...[
+                  OutlinedButton(
+                    onPressed: () => _copy(uri, listing.id),
+                    child: const Text('Salin tautan'),
                   ),
-              ],
+                  if (const [
+                    'localhost',
+                    '127.0.0.1',
+                    '::1',
+                    '0.0.0.0',
+                  ].contains(uri.host))
+                    Text(
+                      publication.invitationOnly
+                          ? 'Menarik aksi menutup undangan dan pendaftaran baru. Aksi ini tidak dapat dibuka lagi. Riwayat undangan dan jadwal peserta terdaftar tetap ada.'
+                          : 'Tautan localhost hanya dapat dibuka di perangkat ini.',
+                    ),
+                ],
               if (_confirmingWithdrawal) ...[
                 const Text(
                   'Aksi akan hilang dari daftar dan tautan. Aksi ini tidak dapat '
@@ -264,25 +314,35 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                   child: const Text('Tarik aksi'),
                 ),
             ] else
-              const Text(
-                'Aksi terbuka telah ditarik dan tidak dapat dibagikan lagi.',
+              Text(
+                publication.invitationOnly
+                    ? 'Aksi khusus undangan telah ditarik dan tidak dapat dibuka lagi.'
+                    : 'Aksi terbuka telah ditarik dan tidak dapat dibagikan lagi.',
               ),
           ] else ...[
             if (_previewing) ...[
               Text(
-                'Tinjauan aksi terbuka',
+                _invitationOnly
+                    ? 'Tinjauan aksi khusus undangan'
+                    : 'Tinjauan aksi terbuka',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               Text(
                 '${widget.action.timeZone.formatSchedule(widget.action.scheduledAt)}\n${_area!.label}',
               ),
-              const Text(
-                'Semua akun yang masuk dapat melihat jadwal dan wilayah ini di Beranda '
-                'atau lewat tautan tanpa kode. Detail laporan dan titik temu tetap privat.',
+              Text(
+                _invitationOnly
+                    ? 'Hanya akun yang diundang dapat melihat jadwal dan wilayah. Pendaftaran langsung dibuka untuk mereka. Mode ini tidak dapat diubah. Titik temu hanya terbuka setelah bergabung.'
+                    : 'Semua akun yang masuk dapat melihat jadwal dan wilayah ini di Beranda '
+                          'atau lewat tautan tanpa kode. Detail laporan dan titik temu tetap privat.',
               ),
               FilledButton(
                 onPressed: _confirmPublish,
-                child: const Text('Konfirmasi bagikan'),
+                child: Text(
+                  _invitationOnly
+                      ? 'Konfirmasi khusus undangan'
+                      : 'Konfirmasi bagikan',
+                ),
               ),
               TextButton(
                 onPressed: () => setState(() => _previewing = false),
@@ -303,20 +363,111 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                 onPressed: _area == null
                     ? null
                     : () => setState(() => _previewing = true),
-                child: const Text('Tinjau berbagi'),
+                child: Text(
+                  _invitationOnly ? 'Tinjau khusus undangan' : 'Tinjau berbagi',
+                ),
               ),
               TextButton(
                 onPressed: () => setState(() => _selectingArea = false),
                 child: const Text('Batal'),
               ),
-            ] else
+            ] else ...[
               OutlinedButton(
-                onPressed: () => setState(() => _selectingArea = true),
+                onPressed: () => _selectArea(invitationOnly: false),
                 child: const Text('Bagikan aksi'),
               ),
+              if (_state.invitations != null)
+                OutlinedButton(
+                  onPressed: () => _selectArea(invitationOnly: true),
+                  child: const Text('Khusus undangan'),
+                ),
+            ],
           ],
         ],
       );
     },
+  );
+}
+
+class _SendInvitationForm extends StatefulWidget {
+  const _SendInvitationForm({
+    super.key,
+    required this.state,
+    required this.listingId,
+  });
+
+  final ReportSharingState state;
+  final String listingId;
+
+  @override
+  State<_SendInvitationForm> createState() => _SendInvitationFormState();
+}
+
+class _SendInvitationFormState extends State<_SendInvitationForm> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _send() async {
+    if (_busy) return;
+    final state = widget.state;
+    final code = workPartyInvitationRecipient(_code.text, state.uid);
+    if (code == null) {
+      setState(
+        () => _message = 'Masukkan kode akun Firebase relawan dari Profil, bukan kode akun sendiri.',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    var message = 'Undangan dikonfirmasi server.';
+    try {
+      await state.invitations!.sendInvitation(
+        state.uid,
+        state.reportId,
+        widget.listingId,
+        code,
+      );
+      if (mounted) _code.clear();
+    } on WorkPartySharingRejection {
+      message = 'Undangan ditolak server. Periksa status aksi dan jadwal.';
+    } catch (_) {
+      message = 'Undangan belum dikonfirmasi. Coba lagi dengan kode yang sama.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = message;
+    });
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Minta relawan memilih Salin kode akun di Profil.'),
+      TextField(
+        controller: _code,
+        enabled: !_busy,
+        decoration: const InputDecoration(labelText: 'Kode akun relawan'),
+        autocorrect: false,
+      ),
+      if (_busy)
+        const LinearProgressIndicator(semanticsLabel: 'Mengirim undangan'),
+      FilledButton(
+        onPressed: _busy ? null : _send,
+        child: const Text('Kirim undangan'),
+      ),
+      if (_message case final message?)
+        Semantics(liveRegion: true, child: Text(message)),
+    ],
   );
 }

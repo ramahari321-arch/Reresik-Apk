@@ -9,10 +9,12 @@ import '../report/report.dart';
 import '../report/report_detail_screen.dart';
 import '../report/report_screen.dart';
 import '../sharing/my_joined_work_parties.dart';
+import '../sharing/my_work_party_invitations.dart';
 import '../sharing/report_sharing_section.dart';
 import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_feed.dart';
 import '../sharing/work_party_listing.dart';
+import '../sharing/work_party_invitation.dart';
 
 enum _Section {
   home('Beranda', Icons.home_outlined),
@@ -56,6 +58,7 @@ class _ReresikShellState extends State<ReresikShell> {
   String? _detailId;
   bool _mapVisited = false;
   bool _showJoined = false;
+  bool _showInvitations = false;
   final _sharing = <String, ReportSharingState>{};
 
   @override
@@ -67,6 +70,7 @@ class _ReresikShellState extends State<ReresikShell> {
     if (oldWidget.uid != widget.uid) {
       _detailId = null;
       _showJoined = false;
+      _showInvitations = false;
     }
   }
 
@@ -84,12 +88,13 @@ class _ReresikShellState extends State<ReresikShell> {
   }
 
   void _select(_Section section) {
-    if (section == _section && _detailId == null) return;
+    if (section == _section && _detailId == null && !_showInvitations) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _section = section;
       _detailId = null;
       _showJoined = false;
+      _showInvitations = false;
       if (section == _Section.map) _mapVisited = true;
     });
   }
@@ -100,6 +105,7 @@ class _ReresikShellState extends State<ReresikShell> {
       _section = from;
       _detailId = id;
       _showJoined = false;
+      _showInvitations = false;
     });
   }
 
@@ -204,6 +210,23 @@ class _ReresikShellState extends State<ReresikShell> {
       );
     }
     if (_section == _Section.activities) {
+      final invitations = listings is WorkPartyInvitationRepository
+          ? listings as WorkPartyInvitationRepository
+          : null;
+      final enrollments = widget.enrollments;
+      if (_showInvitations && invitations != null) {
+        return MyWorkPartyInvitations(
+          key: ValueKey((widget.uid, invitations, enrollments)),
+          uid: widget.uid,
+          repository: invitations,
+          enrollments: enrollments,
+          privateEnrollments:
+              enrollments is WorkPartyPrivateEnrollmentRepository
+              ? enrollments as WorkPartyPrivateEnrollmentRepository
+              : null,
+          onOpenReports: () => setState(() => _showInvitations = false),
+        );
+      }
       if (_showJoined) {
         return MyJoinedWorkParties(
           key: ValueKey((widget.uid, widget.enrollments)),
@@ -218,6 +241,9 @@ class _ReresikShellState extends State<ReresikShell> {
         repository: repository,
         onOpenReport: _openReport,
         onOpenJoined: () => setState(() => _showJoined = true),
+        onOpenInvitations: invitations == null
+            ? null
+            : () => setState(() => _showInvitations = true),
       );
     }
     if (widget.listingId case final listingId? when _section == _Section.home) {

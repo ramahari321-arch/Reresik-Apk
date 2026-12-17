@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'work_party_enrollment.dart';
+import 'work_party_invitation.dart';
 import 'work_party_listing.dart';
 
 class WorkPartyFeed extends StatefulWidget {
@@ -116,12 +117,24 @@ class WorkPartyListingDetail extends StatefulWidget {
     required this.id,
     this.enrollments,
     this.uid,
-  });
+  }) : invitations = null,
+       privateEnrollments = null;
+
+  const WorkPartyListingDetail.invitation({
+    super.key,
+    required this.invitations,
+    required this.privateEnrollments,
+    required this.enrollments,
+    required this.uid,
+    required this.id,
+  }) : repository = null;
 
   final WorkPartyListingRepository? repository;
   final String id;
   final WorkPartyEnrollmentRepository? enrollments;
   final String? uid;
+  final WorkPartyInvitationRepository? invitations;
+  final WorkPartyPrivateEnrollmentRepository? privateEnrollments;
 
   @override
   State<WorkPartyListingDetail> createState() => _WorkPartyListingDetailState();
@@ -169,12 +182,22 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
     try {
       final enrollments = widget.enrollments;
       final uid = widget.uid;
-      await _loadPublicListing();
+      await _loadListing();
       if (!mounted || enrollments == null || uid == null) return;
       try {
         final registration = await enrollments.getRegistration(uid, widget.id);
         if (!mounted) return;
-        if (registration != null) await _showMember(enrollments, registration);
+        if (registration != null) {
+          // A private receipt cannot resolve a public URL after withdrawal.
+          final repository = widget.repository;
+          if (_listing == null &&
+              repository is WorkPartyInvitationRepository &&
+              await (repository as WorkPartyInvitationRepository)
+                  .hasOwnInvitation(uid, widget.id)) {
+            return;
+          }
+          if (mounted) await _showMember(enrollments, registration);
+        }
       } catch (_) {
         if (mounted) setState(() => _registrationCheckFailed = true);
       }
@@ -184,11 +207,12 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
     }
   }
 
-  Future<void> _loadPublicListing() async {
+  Future<void> _loadListing() async {
     try {
-      final repository = widget.repository;
-      if (repository == null) throw StateError('Layanan aksi tidak tersedia.');
-      final listing = await repository.get(widget.id);
+      final listing =
+          await (widget.invitations?.getPrivate(widget.id) ??
+              widget.repository?.get(widget.id) ??
+              (throw StateError('Layanan aksi tidak tersedia.')));
       if (!mounted || listing == null) return;
       final remaining = listing.scheduledAt.difference(DateTime.now());
       if (remaining <= Duration.zero) return;
@@ -208,7 +232,9 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
 
   Future<void> _loadEnrollment(WorkPartyEnrollmentRepository repository) async {
     try {
-      final enrollment = await repository.getEnrollment(widget.id);
+      final enrollment = widget.invitations == null
+          ? await repository.getEnrollment(widget.id)
+          : await widget.privateEnrollments?.getPrivateEnrollment(widget.id);
       if (mounted && _listing != null) setState(() => _enrollment = enrollment);
     } on WorkPartyEnrollmentFailure catch (error) {
       if (!mounted) return;
@@ -255,6 +281,7 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
         _registrationCheckFailed ||
         _enrollment?.isFull != false ||
         repository == null ||
+        (widget.invitations != null && widget.privateEnrollments == null) ||
         uid == null ||
         listing == null) {
       return;
@@ -268,7 +295,9 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
       _message = null;
     });
     try {
-      final registration = await repository.join(uid, widget.id);
+      final registration = widget.invitations == null
+          ? await repository.join(uid, widget.id)
+          : await widget.privateEnrollments!.joinPrivate(uid, widget.id);
       if (!mounted) return;
       await _showMember(repository, registration);
       if (mounted && _listing != null) await _loadEnrollment(repository);
@@ -311,13 +340,16 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
   Widget build(BuildContext context) {
     final listing = _registration?.listing ?? _listing;
     final enrollment = _enrollment;
+    final label = widget.invitations == null
+        ? 'Aksi terbuka'
+        : 'Aksi khusus undangan';
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
         if (_loading)
           LinearProgressIndicator(
             semanticsLabel: listing == null
-                ? 'Memuat aksi terbuka'
+                ? 'Memuat $label'
                 : 'Memuat detail pendaftaran',
           ),
         if (listing != null) ...[
@@ -356,8 +388,8 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
             liveRegion: true,
             child: Text(
               _failed || _registrationCheckFailed
-                  ? 'Aksi terbuka tidak dapat dimuat.'
-                  : 'Aksi terbuka tidak tersedia.',
+                  ? '$label tidak dapat dimuat.'
+                  : '$label tidak tersedia.',
             ),
           ),
         if (_message case final message?)

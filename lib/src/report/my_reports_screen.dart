@@ -9,12 +9,14 @@ class MyReportsScreen extends StatefulWidget {
     required this.repository,
     required this.onOpenReport,
     this.onOpenJoined,
+    this.onOpenInvitations,
   });
 
   final String uid;
   final ReportRepository? repository;
   final ValueChanged<String> onOpenReport;
   final VoidCallback? onOpenJoined;
+  final VoidCallback? onOpenInvitations;
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -90,6 +92,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                   onPressed: open,
                   child: const Text('Aksi Diikuti'),
                 ),
+              if (widget.onOpenInvitations case final open?)
+                OutlinedButton(onPressed: open, child: const Text('Undangan')),
               if (widget.repository != null)
                 TextButton(
                   onPressed: _loading ? null : _load,

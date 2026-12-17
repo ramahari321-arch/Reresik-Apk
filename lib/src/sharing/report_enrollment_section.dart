@@ -10,12 +10,14 @@ class ReportEnrollmentSection extends StatefulWidget {
     required this.uid,
     required this.reportId,
     required this.listing,
+    this.privateRepository,
   });
 
   final WorkPartyEnrollmentRepository repository;
   final String uid;
   final String reportId;
   final WorkPartyListing listing;
+  final WorkPartyPrivateEnrollmentRepository? privateRepository;
 
   @override
   State<ReportEnrollmentSection> createState() =>
@@ -36,7 +38,9 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
   }
 
   Future<void> _check() => _run(
-    () => widget.repository.getEnrollment(widget.listing.id),
+    () =>
+        widget.privateRepository?.getPrivateEnrollment(widget.listing.id) ??
+        widget.repository.getEnrollment(widget.listing.id),
     'Status pendaftaran belum dapat dikonfirmasi.',
   );
 
@@ -79,7 +83,9 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
       setState(() {
         _message = switch (error) {
           WorkPartyEnrollmentFailure.unavailable =>
-            'Aksi terbuka sudah tidak tersedia.',
+            widget.privateRepository == null
+                ? 'Aksi terbuka sudah tidak tersedia.'
+                : 'Pendaftaran khusus undangan sudah tidak tersedia.',
           WorkPartyEnrollmentFailure.rejected => 'Server menolak pembukaan pendaftaran. Periksa jadwal atau cek kembali di server.',
           _ => failure,
         };
@@ -106,10 +112,14 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
           onPressed: _check,
           child: const Text('Periksa pendaftaran di server'),
         ),
-      ] else if (_enrollment case final enrollment?)
+      ] else if (_enrollment case final enrollment?) ...[
         Text(
           'Pendaftaran dibuka · Relawan: ${enrollment.count} / ${enrollment.quota}',
-        )
+        ),
+        if (widget.privateRepository != null)
+          TextButton(onPressed: _check, child: const Text('Segarkan kuota')),
+      ] else if (widget.privateRepository != null)
+        const Text('Pendaftaran khusus undangan tidak tersedia.')
       else if (_confirming) ...[
         const Text(
           'Akun yang masuk dapat melihat kuota dan jumlah relawan pada aksi terbuka. '

@@ -14,6 +14,7 @@ import 'package:reresik/src/report/work_party_action.dart';
 import 'package:reresik/src/sharing/firebase_work_party_enrollment_repository.dart';
 import 'package:reresik/src/sharing/firebase_work_party_listing_repository.dart';
 import 'package:reresik/src/sharing/work_party_enrollment.dart';
+import 'package:reresik/src/sharing/work_party_invitation.dart';
 import 'package:reresik/src/sharing/work_party_listing.dart';
 
 const _uid = 'member';
@@ -496,6 +497,209 @@ void main() {
         );
         firestore.serverErrors.clear();
         expect(await listings.get(listingId), isNull);
+      },
+    );
+  });
+
+  test(
+    'private publication reconciles five atomic writes after lost ACK',
+    () async {
+      const id = 'ABCDEFGHIJKLMNOP1234';
+      const summary = 'workPartyInvitationListings/$id';
+      final report = _document(meetingPoint: 'Balai warga');
+      final action = report['action'] as Map;
+      final projection = {
+        'scheduledAt': action['scheduledAt'] as Timestamp,
+        'timeZone': action['timeZone'] as String,
+        'areaCode': 'sleman',
+      };
+      firestore.transactionData = report;
+      firestore.serverData = {
+        ...report,
+        'listingId': id,
+        'invitationOnly': true,
+      };
+      firestore.serverDocuments[summary] = projection;
+      firestore.commitErrors.add('unavailable');
+
+      final result = await listings.publishPrivate(_uid, _id, (
+        id: id,
+        area: WorkPartyArea.sleman,
+      ));
+
+      expect(result.invitationOnly, isTrue);
+      expect(result.listing?.id, id);
+      expect(firestore.attemptLimits, [1]);
+      expect(firestore.updates.single.fields, {
+        FieldPath(const ['listingId']): id,
+        FieldPath(const ['invitationOnly']): true,
+      });
+      expect(firestore.sets, {
+        summary: projection,
+        'workPartyListingLinks/$id': {'reportId': _id},
+        'workPartyEnrollments/$id': {'volunteerQuota': 12, 'volunteerCount': 0},
+        'workPartyMeetingPoints/$id': {'meetingPoint': 'Balai warga'},
+      });
+      expect(firestore.serverReads, [
+        (path: _path, source: Source.server),
+        (path: summary, source: Source.server),
+      ]);
+    },
+  );
+
+  group('Private work party invitations', () {
+    const id = 'ABCDEFGHIJKLMNOP1234';
+    const recipient = 'aBcDeF0123456789AbCdEfGhIjKl';
+    const summaryPath = 'workPartyInvitationListings/$id';
+    const inboxPath = 'users/$recipient/workPartyInvitations';
+    const invitationPath = '$inboxPath/$id';
+    final scheduledAt = Timestamp(1800000000, 123456789);
+    final invitedAt = Timestamp(1700000000, 123456000);
+    final projection = {
+      'scheduledAt': scheduledAt,
+      'timeZone': 'WITA',
+      'areaCode': 'sleman',
+    };
+    final invitation = {...projection, 'invitedAt': invitedAt};
+
+    setUp(() {
+      final report = {
+        ..._document(meetingPoint: 'Balai warga'),
+        'listingId': id,
+        'invitationOnly': true,
+      };
+      firestore.transactionData = report;
+      firestore.serverData = report;
+      firestore.transactionDocuments[summaryPath] = projection;
+      firestore.transactionDocuments[invitationPath] = null;
+      firestore.serverDocuments[invitationPath] = invitation;
+    });
+
+    test(
+      'Account code validation trims but preserves case and rejects self',
+      () {
+        expect(workPartyInvitationRecipient(' $recipient\n', _uid), recipient);
+        expect(workPartyInvitationRecipient(recipient, recipient), isNull);
+        for (final invalid in [
+          '',
+          'person@example.com',
+          '$recipient/',
+          recipient.substring(1),
+        ]) {
+          expect(workPartyInvitationRecipient(invalid, _uid), isNull);
+        }
+      },
+    );
+
+    test('Lost invite ACK confirms exact invite; retry after withdrawal does not write', () async {
+      firestore.commitErrors.add('unavailable');
+      await listings.sendInvitation(_uid, _id, id, ' $recipient ');
+      expect(firestore.transactionReads, [_path, invitationPath, summaryPath]);
+      expect(firestore.sets.keys, [invitationPath]);
+      final fields = firestore.sets.values.single;
+      expect(fields.keys, [...projection.keys, 'invitedAt']);
+      expect(fields['scheduledAt'], scheduledAt);
+      expect(fields['invitedAt'], isA<FieldValue>());
+      expect(firestore.serverReads, [
+        (path: _path, source: Source.server),
+        (path: invitationPath, source: Source.server),
+      ]);
+      firestore.sets.clear();
+      firestore.transactionReads.clear();
+      firestore.transactionDocuments[summaryPath] = null;
+      firestore.transactionDocuments[invitationPath] = invitation;
+      await listings.sendInvitation(_uid, _id, id, recipient);
+      expect(firestore.transactionReads, [_path, invitationPath]);
+      expect(firestore.sets, isEmpty);
+      expect(firestore.attemptLimits, [1, 1]);
+    });
+
+    test('Invite pending on server read is not confirmed', () async {
+      firestore.pendingPaths.add(invitationPath);
+      await expectLater(
+        listings.sendInvitation(_uid, _id, id, recipient),
+        throwsStateError,
+      );
+    });
+
+    test(
+      'Inbox orders by invitedAt, uses cursor and rejects another UID',
+      () async {
+        String idAt(int index) => index.toString().padLeft(20, 'a');
+        final docs = [
+          for (var index = 21; index >= 1; index--)
+            firestore.snapshot('$inboxPath/${idAt(index)}', invitation),
+        ];
+        firestore.queryDocuments.addAll([
+          docs,
+          [docs.last],
+        ]);
+        final first = await listings.listOwnInvitations(recipient);
+        expect(first.invitations, hasLength(20));
+        await expectLater(
+          listings.listOwnInvitations(_uid, after: first.next),
+          throwsArgumentError,
+        );
+        final second = await listings.listOwnInvitations(
+          recipient,
+          after: first.next,
+        );
+        expect(second.invitations.single.listing.id, idAt(1));
+        expect(second.next, isNull);
+        expect(firestore.queryReads.map((read) => read.path), [
+          inboxPath,
+          inboxPath,
+        ]);
+        expect(firestore.queryReads.map((read) => read.source), [
+          Source.server,
+          Source.server,
+        ]);
+        expect(firestore.queryReads.first.parameters['limit'], 21);
+        expect(firestore.queryReads.first.parameters['orderBy'], [
+          [
+            FieldPath(const ['invitedAt']),
+            true,
+          ],
+        ]);
+        expect(firestore.queryReads.last.parameters['startAfter'], [
+          invitedAt,
+          idAt(2),
+        ]);
+      },
+    );
+
+    test(
+      'Private join reads private summary and reconciles with M10 receipt',
+      () async {
+        const quotaPath = 'workPartyEnrollments/$id';
+        const receiptPath = 'users/$recipient/workPartyRegistrations/$id';
+        firestore.transactionDocuments[quotaPath] = {
+          'volunteerQuota': 1,
+          'volunteerCount': 0,
+        };
+        firestore.transactionDocuments[receiptPath] = null;
+        firestore.serverDocuments[receiptPath] = {
+          ...projection,
+          'joinedAt': invitedAt,
+        };
+        firestore.commitErrors.add('unavailable');
+
+        final receipt = await enrollments.joinPrivate(recipient, id);
+
+        expect(receipt.listing.id, id);
+        expect(firestore.attemptLimits, [1]);
+        expect(firestore.transactionReads, [
+          receiptPath,
+          summaryPath,
+          quotaPath,
+        ]);
+        expect(firestore.updates.single.fields, {
+          FieldPath(const ['volunteerCount']): 1,
+        });
+        expect(firestore.sets[receiptPath]?['scheduledAt'], scheduledAt);
+        expect(firestore.serverReads, [
+          (path: receiptPath, source: Source.server),
+        ]);
       },
     );
   });

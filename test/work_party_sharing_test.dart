@@ -10,6 +10,7 @@ import 'package:reresik/src/report/work_party_action.dart';
 import 'package:reresik/src/sharing/report_sharing_section.dart';
 import 'package:reresik/src/sharing/work_party_enrollment.dart';
 import 'package:reresik/src/sharing/work_party_feed.dart';
+import 'package:reresik/src/sharing/work_party_invitation.dart';
 import 'package:reresik/src/sharing/work_party_listing.dart';
 import 'package:reresik/src/sharing/work_party_link.dart';
 
@@ -151,6 +152,63 @@ class _Enrollments implements WorkPartyEnrollmentRepository {
 
 class _RegistrationCursor implements WorkPartyRegistrationCursor {}
 
+class _Invitations extends _Listings implements WorkPartyInvitationRepository {
+  final privateReads = <String>[];
+  final inboxReads = <String>[];
+  WorkPartyListing? active = _listing;
+
+  @override
+  Future<WorkPartyListing?> getPrivate(String id) async {
+    privateReads.add(id);
+    return active;
+  }
+
+  @override
+  Future<bool> hasOwnInvitation(String uid, String id) async =>
+      uid == _viewer.uid && id == _id;
+
+  @override
+  Future<WorkPartyInvitationPage> listOwnInvitations(
+    String uid, {
+    WorkPartyInvitationCursor? after,
+  }) async {
+    inboxReads.add(uid);
+    return WorkPartyInvitationPage([
+      if (uid == _viewer.uid) WorkPartyInvitation(_listing, DateTime.now()),
+    ]);
+  }
+
+  @override
+  Future<WorkPartyPublication> publishPrivate(
+    String uid,
+    String reportId,
+    WorkPartyListingCandidate candidate,
+  ) async => WorkPartyPublication(_id, _listing, invitationOnly: true);
+
+  @override
+  Future<void> sendInvitation(
+    String uid,
+    String reportId,
+    String id,
+    String code,
+  ) async {}
+}
+
+class _PrivateEnrollments extends _Enrollments
+    implements WorkPartyPrivateEnrollmentRepository {
+  final privateJoins = <(String, String)>[];
+
+  @override
+  Future<WorkPartyEnrollment?> getPrivateEnrollment(String id) async =>
+      enrollment;
+
+  @override
+  Future<WorkPartyRegistration> joinPrivate(String uid, String id) async {
+    privateJoins.add((uid, id));
+    return receipts[uid] = WorkPartyRegistration(_listing, DateTime.now());
+  }
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -158,6 +216,50 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'Inbox uses explicit private join, while public URL hides private receipt',
+    (tester) async {
+      final auth = FakeAuthService(_viewer);
+      addTearDown(auth.dispose);
+      final listings = _Invitations();
+      final enrollments = _PrivateEnrollments()
+        ..enrollment = const WorkPartyEnrollment(1, 0);
+      await tester.pumpWidget(
+        MyApp(auth: auth, listings: listings, enrollments: enrollments),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Aksi Saya'));
+      await _tap(tester, find.text('Undangan'));
+      expect(listings.inboxReads, [_viewer.uid]);
+      expect(listings.privateReads, isEmpty);
+      await _tap(tester, find.text(_listing.area.label));
+      expect(listings.privateReads, [_id]);
+      expect(enrollments.privateJoins, isEmpty);
+      expect(enrollments.points, isEmpty);
+      await _tap(tester, find.text('Gabung'));
+      expect(enrollments.privateJoins, [(_viewer.uid, _id)]);
+      expect(enrollments.joins, isEmpty);
+      expect(find.text('Titik temu: ${_action.meetingPoint}'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkPartyListingDetail(
+              repository: listings,
+              enrollments: enrollments,
+              uid: _viewer.uid,
+              id: _id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aksi terbuka tidak tersedia.'), findsOneWidget);
+      expect(find.textContaining('Titik temu:'), findsNothing);
+      expect(enrollments.points, [_id]);
+    },
+  );
+
   testWidgets(
     'Aksi Saya keeps reports default and offers joined work parties',
     (tester) async {

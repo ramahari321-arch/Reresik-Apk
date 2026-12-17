@@ -24,8 +24,9 @@ ulangi dengan data yang sama atau pilih **Periksa laporan di server**. Buka
 ulang detail untuk melihat data terbaru; segarkan riwayat atau peta untuk
 melihat status terbaru di daftar.
 
-Kerja bakti tetap privat sampai pemilik memilih **Bagikan aksi** pada detail
-laporan. Pilih **Wilayah umum** secara manual: Kota Yogyakarta, Kabupaten
+Kerja bakti tetap privat sampai pemilik mengonfirmasi **Bagikan aksi** (terbuka)
+atau **Khusus undangan** pada detail laporan. Untuk aksi terbuka, pilih
+**Wilayah umum** secara manual: Kota Yogyakarta, Kabupaten
 Sleman, Kabupaten Bantul, Kabupaten Kulon Progo, Kabupaten Gunungkidul, atau
 Di luar DI Yogyakarta. **Tinjau berbagi** menampilkan jadwal dengan zona waktu
 dan wilayah terpilih. **Konfirmasi bagikan** menerbitkan ringkasan yang dapat
@@ -58,8 +59,15 @@ setelah pendaftaran dikonfirmasi. **Aksi Saya** tetap membuka **Laporan Saya**
 secara default; pilih **Aksi Diikuti** untuk melihat jadwal terbaru dahulu dan
 membuka titik temu masing-masing. Penarikan publikasi menutup pendaftaran
 baru tanpa membatalkan jadwal, menghapus pendaftaran, atau mencabut titik temu
-peserta terdaftar. Pembatalan ikut, daftar peserta, dan undangan per akun belum
-tersedia.
+peserta terdaftar. Pembatalan ikut dan daftar peserta belum tersedia.
+
+Untuk aksi privat, pilih **Khusus undangan**, pilih **Wilayah umum**, lalu
+**Tinjau khusus undangan** dan **Konfirmasi khusus undangan**. Minta relawan
+menekan **Salin kode akun** di **Profil**, tempel kode ke **Kode akun relawan**,
+lalu tekan **Kirim undangan**. Relawan membuka **Aksi Saya → Undangan** lalu
+memilih **Gabung** pada detail. Setelah aksi ditarik, undangan tetap terlihat di
+kotak masuk, tetapi undangan baru dan pendaftaran ditutup. Peserta masih
+melihat jadwal dan titik temu di **Aksi Diikuti**.
 
 Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
 yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
@@ -192,9 +200,9 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   mulai dari 0) dan `workPartyMeetingPoints/{id}` (`meetingPoint: string`). Kuota
   dan titik temu berasal dari aksi privat yang tertaut. Tidak ada perubahan
   format, URL, atau penulisan publikasi versi sebelumnya. Untuk listing aktif
-  lama, pembacaan kuota mengonfirmasi dokumen belum ada. Rules hanya mengizinkan
-  pembacaan langsung kuota oleh akun masuk selagi dokumen listing masih ada;
-  titik temu hanya dapat dibaca langsung dengan pendaftaran milik akun itu.
+   lama, pembacaan kuota mengonfirmasi dokumen belum ada. Rules mengizinkan
+   pembacaan langsung kuota aksi terbuka oleh akun masuk selagi listing aktif;
+   titik temu hanya dapat dibaca langsung dengan pendaftaran milik akun itu.
 - Gabung menambah `volunteerCount` tepat 1 dan membuat
   `users/{uid}/workPartyRegistrations/{id}` dalam satu transaksi. Dokumen
   pendaftaran tidak dapat diubah dan hanya berisi `scheduledAt` (timestamp
@@ -209,7 +217,28 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   perubahan lokal yang tertunda tidak dianggap konfirmasi. Butuh koneksi
   server untuk konfirmasi. Daftar dan kuota bukan data live; segarkan untuk
   memeriksa perubahan. Jam perangkat hanya menyaring tampilan; waktu server
-  menentukan izin penulisan.
+   menentukan izin penulisan.
+- **Khusus undangan** adalah pilihan sekali pakai di detail laporan, sebelum
+  memilih wilayah dan menekan **Konfirmasi khusus undangan**. Transaksi
+  menulis `listingId` dan `invitationOnly: true` ke laporan, ringkasan tiga
+  kolom ke `workPartyInvitationListings/{id}`, link internal, kuota mulai dari
+  0 dan titik temu dengan skema yang sama seperti aksi terbuka. Ringkasan
+  hanya dapat dibaca pemilik dan akun yang diundang, tanpa daftar publik atau
+  tautan web. Pendaftaran langsung tersedia untuk penerima undangan.
+- Relawan menekan **Profil → Salin kode akun** dan memberikan kode Firebase
+  ke pemilik aksi. Pemilik menempel kode di **Kode akun relawan** lalu menekan
+  **Kirim undangan**. Kode berupa UID Firebase 28 karakter alfanumerik,
+  peka huruf besar/kecil. Aplikasi tidak mencari atau memeriksa keberadaan akun.
+  Pengiriman ke kode yang sama mengonfirmasi undangan yang sama. Dokumen
+  `users/{uid}/workPartyInvitations/{id}` tetap berisi `scheduledAt`,
+  `timeZone`, `areaCode`, dan `invitedAt` (timestamp server). Penerima melihat
+  riwayat sendiri di **Aksi Saya → Undangan**, urut `invitedAt` menurun, 20
+  hasil per halaman. Pemilik tidak memiliki daftar penerima.
+- Penerima membuka undangan lalu memilih **Gabung** untuk memakai satu kursi.
+  Undangan saja tidak membuka titik temu. **Tarik aksi** menghapus ringkasan
+  aktif privat dan menutup undangan, pembacaan kuota, dan pendaftaran baru.
+  Snapshot undangan tetap ada; peserta terdaftar tetap bisa membuka jadwal
+  dan titik temu di **Aksi Diikuti**. Mode tidak dapat diubah atau dibuka ulang.
 
 ## Cek perubahan
 

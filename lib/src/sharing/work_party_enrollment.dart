@@ -77,3 +77,8 @@ abstract interface class WorkPartyEnrollmentRepository {
   Future<WorkPartyEnrollment> activate(String uid, String reportId, String id);
   Future<WorkPartyRegistration> join(String uid, String id);
 }
+
+abstract interface class WorkPartyPrivateEnrollmentRepository {
+  Future<WorkPartyEnrollment?> getPrivateEnrollment(String id);
+  Future<WorkPartyRegistration> joinPrivate(String uid, String id);
+}

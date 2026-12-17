@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../navigation/reresik_shell.dart';
@@ -86,6 +87,19 @@ class _AccountPanel extends StatefulWidget {
 class _AccountPanelState extends State<_AccountPanel> {
   bool _busy = false;
 
+  Future<void> _copyAccountCode() async {
+    var message = 'Kode akun disalin.';
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.user.uid));
+    } catch (_) {
+      message = 'Kode akun tidak dapat disalin.';
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   Future<void> _signOut() async {
     setState(() => _busy = true);
     try {
@@ -109,6 +123,10 @@ class _AccountPanelState extends State<_AccountPanel> {
           Text(name, style: Theme.of(context).textTheme.titleLarge),
         Text(widget.user.email),
         const SizedBox(height: 24),
+        OutlinedButton(
+          onPressed: _busy ? null : _copyAccountCode,
+          child: const Text('Salin kode akun'),
+        ),
         OutlinedButton(
           onPressed: _busy ? null : _signOut,
           child: const Text('Keluar'),

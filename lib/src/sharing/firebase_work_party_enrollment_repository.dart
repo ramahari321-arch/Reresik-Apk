@@ -8,7 +8,9 @@ import 'work_party_listing.dart';
 const _server = GetOptions(source: Source.server);
 
 class FirebaseWorkPartyEnrollmentRepository
-    implements WorkPartyEnrollmentRepository {
+    implements
+        WorkPartyEnrollmentRepository,
+        WorkPartyPrivateEnrollmentRepository {
   const FirebaseWorkPartyEnrollmentRepository(this._firestore);
 
   final FirebaseFirestore _firestore;
@@ -39,13 +41,22 @@ class FirebaseWorkPartyEnrollmentRepository
   }
 
   @override
-  Future<WorkPartyEnrollment?> getEnrollment(String id) async {
+  Future<WorkPartyEnrollment?> getEnrollment(String id) =>
+      _getEnrollment(_document('workPartyListings', id), id);
+
+  @override
+  Future<WorkPartyEnrollment?> getPrivateEnrollment(String id) =>
+      _getEnrollment(_document('workPartyInvitationListings', id), id);
+
+  Future<WorkPartyEnrollment?> _getEnrollment(
+    DocumentReference<Map<String, dynamic>> listing,
+    String id,
+  ) async {
     try {
       final data = await _read(_document('workPartyEnrollments', id));
       return data == null ? null : WorkPartyEnrollment.fromFields(data);
     } on FirebaseException catch (error) {
-      if (error.code == 'permission-denied' &&
-          await _read(_document('workPartyListings', id)) == null) {
+      if (error.code == 'permission-denied' && await _read(listing) == null) {
         throw WorkPartyEnrollmentFailure.unavailable;
       }
       rethrow;
@@ -115,6 +126,7 @@ class FirebaseWorkPartyEnrollmentRepository
         if (data == null ||
             data['uid'] != uid ||
             data['listingId'] != id ||
+            data['invitationOnly'] == true ||
             data['status'] != actionInProgressStatus ||
             action is! Map<String, dynamic> ||
             action['kind'] != WorkPartyAction.kind) {
@@ -145,8 +157,18 @@ class FirebaseWorkPartyEnrollmentRepository
   }
 
   @override
-  Future<WorkPartyRegistration> join(String uid, String id) async {
-    final listing = _document('workPartyListings', id);
+  Future<WorkPartyRegistration> join(String uid, String id) =>
+      _join(uid, id, _document('workPartyListings', id));
+
+  @override
+  Future<WorkPartyRegistration> joinPrivate(String uid, String id) =>
+      _join(uid, id, _document('workPartyInvitationListings', id));
+
+  Future<WorkPartyRegistration> _join(
+    String uid,
+    String id,
+    DocumentReference<Map<String, dynamic>> listing,
+  ) async {
     final enrollment = _document('workPartyEnrollments', id);
     final registration = _document(_registrations(uid).path, id);
     Object? failure;
@@ -198,7 +220,7 @@ class FirebaseWorkPartyEnrollmentRepository
     if (await _read(listing) == null) {
       throw WorkPartyEnrollmentFailure.unavailable;
     }
-    return getEnrollment(id);
+    return _getEnrollment(listing, id);
   }
 
   WorkPartyEnrollmentFailure _writeFailure(Object? error) {

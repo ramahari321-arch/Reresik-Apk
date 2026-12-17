@@ -76,10 +76,15 @@ class WorkPartySharingRejection implements Exception {
 
 /// A server-confirmed report pointer. A null listing means it was withdrawn.
 class WorkPartyPublication {
-  const WorkPartyPublication(this.id, this.listing);
+  const WorkPartyPublication(
+    this.id,
+    this.listing, {
+    this.invitationOnly = false,
+  });
 
   final String id;
   final WorkPartyListing? listing;
+  final bool invitationOnly;
 }
 
 abstract interface class WorkPartyListingRepository {
