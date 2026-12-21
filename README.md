@@ -49,7 +49,13 @@ target, melihat pratinjau, lalu menekan **Konfirmasi donasi simulasi**.
 Simulasi tercatat sekali per akun per kampanye; ulangi konfirmasi atau
 **Segarkan status donasi** untuk memeriksa hasil dari server. Tidak ada
 transfer, rekening, saldo, atau pembayaran nyata. Catatan simulasi hanya
-dapat dibaca akun donatur sendiri. Total progres dan Donasi Saya belum ada.
+dapat dibaca akun donatur sendiri.
+Progres kampanye menampilkan rupiah simulasi tercatat dan jumlah akun
+berpartisipasi, tanpa identitas donatur. Nilai progres dapat melewati target;
+indikator visual berhenti pada 100%. Kampanye lama tanpa agregat menampilkan
+status progres belum tersedia: catatan donasi sebelum fitur progres **tidak
+terhitung** dan tidak diklaim sebagai nol atau total historis. Donasi Saya
+masih belum tersedia.
 
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**

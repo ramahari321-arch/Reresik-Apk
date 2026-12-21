@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
 import '../report/fundraising_action.dart';
 import '../report/work_party_action.dart';
+import 'fundraising_progress.dart';
 
 const fundraisingListingLimit = 20;
 final _idPattern = RegExp(r'[A-Za-z0-9]{20}');
@@ -17,6 +18,8 @@ Map<String, Object> fundraisingListingFields(
   'deadlineAt': deadlineAt,
   'timeZone': timeZone,
   'targetRupiah': targetRupiah,
+  'donatedRupiah': 0,
+  'donationCount': 0,
 };
 
 class FundraisingListing {
@@ -25,6 +28,7 @@ class FundraisingListing {
     required this.deadlineAt,
     required this.timeZone,
     required this.targetRupiah,
+    this.progress,
   });
 
   factory FundraisingListing.fromFields(
@@ -37,7 +41,7 @@ class FundraisingListing {
         .firstOrNull;
     final target = fields['targetRupiah'];
     if (!isFundraisingListingId(id) ||
-        fields.length != 3 ||
+        !{3, 5}.contains(fields.length) ||
         deadline is! Timestamp ||
         zone == null ||
         target is! int ||
@@ -45,11 +49,30 @@ class FundraisingListing {
         target > fundraisingAmountLimit) {
       throw const FormatException('Ringkasan galang dana tidak valid.');
     }
+    FundraisingProgress? progress;
+    if (fields.length == 5) {
+      if (!fields.keys.toSet().containsAll({
+        'deadlineAt',
+        'timeZone',
+        'targetRupiah',
+        'donatedRupiah',
+        'donationCount',
+      })) {
+        throw const FormatException('Ringkasan galang dana tidak valid.');
+      }
+      progress = FundraisingProgress.fromFields(fields);
+    } else if (fields.keys.any(
+      (key) =>
+          key != 'deadlineAt' && key != 'timeZone' && key != 'targetRupiah',
+    )) {
+      throw const FormatException('Ringkasan galang dana tidak valid.');
+    }
     return FundraisingListing(
       id: id,
       deadlineAt: deadline.toDate(),
       timeZone: zone,
       targetRupiah: target,
+      progress: progress,
     );
   }
 
@@ -57,6 +80,7 @@ class FundraisingListing {
   final DateTime deadlineAt;
   final WorkPartyTimeZone timeZone;
   final int targetRupiah;
+  final FundraisingProgress? progress;
 
   String get deadline => timeZone.formatSchedule(deadlineAt);
 }

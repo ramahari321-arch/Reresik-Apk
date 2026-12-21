@@ -90,13 +90,20 @@ service cloud.firestore {
       return /databases/$(database)/documents/fundraisingListingLinks/$(id);
     }
 
+    function fundraisingDonationPath(id, uid) {
+      return /databases/$(database)/documents/fundraisingListings/$(id)/simulatedDonations/$(uid);
+    }
+
     function validFundraisingListing(listing, action) {
       return listing is map
-        && listing.keys().hasOnly(['deadlineAt', 'timeZone', 'targetRupiah'])
-        && listing.keys().hasAll(['deadlineAt', 'timeZone', 'targetRupiah'])
+        && listing.keys().hasOnly(['deadlineAt', 'timeZone', 'targetRupiah',
+          'donatedRupiah', 'donationCount'])
+        && listing.keys().hasAll(['deadlineAt', 'timeZone', 'targetRupiah',
+          'donatedRupiah', 'donationCount'])
         && listing.deadlineAt == action.deadlineAt
         && listing.timeZone == action.timeZone
-        && listing.targetRupiah == action.targetRupiah;
+        && listing.targetRupiah == action.targetRupiah
+        && listing.donatedRupiah == 0 && listing.donationCount == 0;
     }
 
     function createsFundraisingPublication(reportId, id, before, after) {
@@ -117,6 +124,22 @@ service cloud.firestore {
       let reportId = getAfter(fundraisingLinkPath(id)).data.reportId;
       return createsFundraisingPublication(reportId, id,
         get(reportPath(reportId)).data, getAfter(reportPath(reportId)).data);
+    }
+
+    function updatesFundraisingProgress(id, before, after) {
+      let donationPath = fundraisingDonationPath(id, request.auth.uid);
+      let donation = getAfter(donationPath).data;
+      return request.auth != null && validListingId(id)
+        && !exists(donationPath)
+        && before.deadlineAt > request.time
+        && after.diff(before).affectedKeys().hasOnly(['donatedRupiah', 'donationCount'])
+        && after.donatedRupiah is int && after.donationCount is int
+        && after.donatedRupiah == before.get('donatedRupiah', 0) + donation.amountRupiah
+        && after.donationCount == before.get('donationCount', 0) + 1
+        && donation.uid == request.auth.uid
+        && donation.amountRupiah is int && donation.amountRupiah >= 1
+        && donation.amountRupiah <= before.targetRupiah
+        && donation.createdAt == request.time;
     }
 
     function validListingId(id) {
@@ -340,6 +363,8 @@ service cloud.firestore {
         && request.query.limit > 0 && request.query.limit <= 20;
       allow create: if request.auth != null && validListingId(listingId)
         && createsLinkedFundraisingListing(listingId);
+      allow update: if updatesFundraisingProgress(listingId,
+        resource.data, request.resource.data);
     }
 
     match /fundraisingListingLinks/{listingId} {
@@ -365,7 +390,12 @@ service cloud.firestore {
         && request.resource.data.amountRupiah >= 1
         && request.resource.data.amountRupiah <=
           get(fundraisingListingPath(listingId)).data.targetRupiah
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && getAfter(fundraisingListingPath(listingId)).data.donatedRupiah ==
+          get(fundraisingListingPath(listingId)).data.get('donatedRupiah', 0)
+            + request.resource.data.amountRupiah
+        && getAfter(fundraisingListingPath(listingId)).data.donationCount ==
+          get(fundraisingListingPath(listingId)).data.get('donationCount', 0) + 1;
     }
 
     match /reports/{reportId}/cleanupReviews/{attemptId} {

@@ -12,11 +12,13 @@ void main() {
       fields.keys,
       containsAll(['deadlineAt', 'timeZone', 'targetRupiah']),
     );
-    expect(fields.length, 3);
+    expect(fields.length, 5);
     final listing = FundraisingListing.fromFields('A' * 20, fields);
     expect(listing.deadlineAt, deadline.toDate());
     expect(listing.timeZone, WorkPartyTimeZone.wib);
     expect(listing.targetRupiah, 12000);
+    expect(listing.progress?.totalRupiah, 0);
+    expect(listing.progress?.donorCount, 0);
   });
 
   test('listing rejects extra fields and invalid amounts', () {
@@ -37,4 +39,16 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'legacy three-field listing remains readable without historical progress',
+    () {
+      final listing = FundraisingListing.fromFields('A' * 20, {
+        'deadlineAt': deadline,
+        'timeZone': 'WIB',
+        'targetRupiah': 12000,
+      });
+      expect(listing.progress, isNull);
+    },
+  );
 }

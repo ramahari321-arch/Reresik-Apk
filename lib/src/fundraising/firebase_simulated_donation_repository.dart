@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'fundraising_listing.dart';
+import 'fundraising_progress.dart';
 import 'simulated_donation.dart';
 
 class FirebaseSimulatedDonationRepository
@@ -60,18 +61,35 @@ class FirebaseSimulatedDonationRepository
         final fields = campaign.data();
         final target = fields?['targetRupiah'];
         final deadline = fields?['deadlineAt'];
+        final oldTotal = fields?['donatedRupiah'] ?? 0;
+        final oldCount = fields?['donationCount'] ?? 0;
         if (target is! int ||
             deadline is! Timestamp ||
+            oldTotal is! int ||
+            oldCount is! int ||
             !deadline.toDate().isAfter(DateTime.now()) ||
             !validSimulatedDonationAmount(amountRupiah, target)) {
           throw StateError('Kampanye atau nominal tidak tersedia.');
+        }
+        if (fields != null &&
+            (fields.containsKey('donatedRupiah') ||
+                fields.containsKey('donationCount'))) {
+          if (!fields.containsKey('donatedRupiah') ||
+              !fields.containsKey('donationCount')) {
+            throw StateError('Progres kampanye tidak lengkap.');
+          }
+          FundraisingProgress.fromFields(fields);
         }
         transaction.set(donation, {
           'uid': uid,
           'amountRupiah': amountRupiah,
           'createdAt': FieldValue.serverTimestamp(),
         });
-      }, maxAttempts: 1);
+        transaction.update(listing, {
+          'donatedRupiah': oldTotal + amountRupiah,
+          'donationCount': oldCount + 1,
+        });
+      });
     } catch (error) {
       failure = error;
     }

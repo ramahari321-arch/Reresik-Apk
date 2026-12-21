@@ -105,7 +105,11 @@ class _FundraisingFeedState extends State<FundraisingFeed> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('Target Rp${listing.targetRupiah}'),
-          subtitle: Text('Batas ${listing.deadline}'),
+          subtitle: Text(
+            listing.progress == null
+                ? 'Batas ${listing.deadline} · Progres sejak fitur ini belum tersedia'
+                : 'Tercatat Rp${listing.progress!.totalRupiah} · Batas ${listing.deadline}',
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => widget.onOpen(listing.id),
         ),
@@ -216,6 +220,7 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
           _donationMessage =
               'Donasi simulasi tercatat. Tidak ada pembayaran nyata.';
         });
+        _load();
       }
     } catch (_) {
       if (mounted) {
@@ -270,6 +275,20 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
       if (_listing case final listing?) ...[
         Text('Target Rp${listing.targetRupiah}'),
         Text('Batas ${listing.deadline}'),
+        if (listing.progress case final progress?) ...[
+          Text(
+            'Donasi simulasi tercatat sejak fitur progres: Rp${progress.totalRupiah}',
+          ),
+          Text(
+            '${progress.donorCount} akun berpartisipasi sejak fitur progres',
+          ),
+          LinearProgressIndicator(
+            value: progress.displayFractionOf(listing.targetRupiah),
+          ),
+        ] else
+          const Text(
+            'Progres sejak fitur ini belum tersedia. Catatan lama belum dihitung.',
+          ),
         if (widget.donations != null && widget.uid != null) ...[
           if (_donationBusy) const LinearProgressIndicator(),
           if (_donationMessage != null) Text(_donationMessage!),

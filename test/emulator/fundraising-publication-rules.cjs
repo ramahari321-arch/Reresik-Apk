@@ -40,7 +40,8 @@ async function main() {
   await expect(await req(`${reportPath}?updateMask.fieldPaths=status&updateMask.fieldPaths=action`,owner.idToken,'PATCH',
     {fields:{status:str('Aksi Berjalan'),action}}),200,'owner starts campaign');
   const id='Abcdefghij1234567890';
-  const summary={deadlineAt:time(deadline),timeZone:str('WIB'),targetRupiah:int(12000)};
+  const summary={deadlineAt:time(deadline),timeZone:str('WIB'),targetRupiah:int(12000),
+    donatedRupiah:int(0),donationCount:int(0)};
   const listingPath=`/fundraisingListings/${id}`;
   const linkPath=`/fundraisingListingLinks/${id}`;
   const names={listing:`${project}${listingPath}`,link:`${project}${linkPath}`};
@@ -75,15 +76,36 @@ async function main() {
     uid:str(other.localId),amountRupiah:int(amount)}},
     updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
     currentDocument:{exists:false}}]});
+  const progressWrite=(total,count)=>({update:{name:names.listing,fields:{
+    donatedRupiah:int(total),donationCount:int(count)}},
+    updateMask:{fieldPaths:['donatedRupiah','donationCount']},currentDocument:{exists:true}});
+  await expect(await req(':commit',other.idToken,'POST',donation(500)),403,'donation alone denied');
+  await expect(await commit([progressWrite(500,1)],other.idToken),403,'progress alone denied');
   await expect(await req(':commit',other.idToken,'POST',donation(0)),403,'zero donation denied');
   await expect(await req(':commit',other.idToken,'POST',donation(12001)),403,'over target denied');
   await expect(await req(':commit',owner.idToken,'POST',donation(500)),403,'foreign donation denied');
-  await expect(await req(':commit',other.idToken,'POST',donation(500)),200,'simulated donation recorded');
+  await expect(await commit([...donation(500).writes,progressWrite(499,1)],other.idToken),403,'wrong progress denied');
+  await expect(await commit([...donation(500).writes,progressWrite(500,1)],other.idToken),200,'simulated donation with progress');
   const donated=await req(donationPath,other.idToken);
   assert.equal(donated.status,200,await donated.clone().text());
   assert.equal((await donated.json()).fields.amountRupiah.integerValue,'500');
+  const total=await req(listingPath,other.idToken);
+  assert.equal(total.status,200,await total.clone().text());
+  assert.equal((await total.json()).fields.donatedRupiah.integerValue,'500');
+  const secondDonationPath=`${listingPath}/simulatedDonations/${owner.localId}`;
+  const secondWrite={update:{name:`${project}${secondDonationPath}`,fields:{
+    uid:str(owner.localId),amountRupiah:int(300)}},
+    updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:false}};
+  await expect(await commit([secondWrite,progressWrite(800,2)]),200,'second donor accumulates');
+  const updated=await req(listingPath,owner.idToken);
+  assert.equal(updated.status,200,await updated.clone().text());
+  const updatedFields=(await updated.json()).fields;
+  assert.equal(updatedFields.donatedRupiah.integerValue,'800');
+  assert.equal(updatedFields.donationCount.integerValue,'2');
+  assert(!JSON.stringify(updatedFields).includes(other.localId),'public progress has no donor id');
   await expect(await req(donationPath,owner.idToken),403,'owner cannot read donor note');
-  await expect(await req(':commit',other.idToken,'POST',donation(700)),409,'duplicate create denied');
+  await expect(await req(':commit',other.idToken,'POST',donation(700)),403,'duplicate create denied');
   await expect(await req(`${donationPath}?updateMask.fieldPaths=amountRupiah`,other.idToken,'PATCH',
     {fields:{amountRupiah:int(700)}}),403,'donation immutable');
   console.log('Fundraising publication: owner atomic three-write, public minimal read/query, partial/forged/foreign/anonymous denied.');
