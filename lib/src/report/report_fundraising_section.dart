@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../fundraising/fundraising_listing.dart';
 import 'fundraising_action.dart';
 import 'report.dart';
 import 'work_party_action.dart';
@@ -13,6 +14,7 @@ class ReportFundraisingSection extends StatefulWidget {
     required this.uid,
     required this.repository,
     required this.onReport,
+    this.publications,
     this.now = DateTime.now,
   });
 
@@ -20,6 +22,7 @@ class ReportFundraisingSection extends StatefulWidget {
   final String uid;
   final ReportRepository repository;
   final ValueChanged<SavedReport> onReport;
+  final FundraisingListingRepository? publications;
   final DateTime Function() now;
 
   @override
@@ -51,6 +54,128 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
   bool _editing = false;
   bool _busy = false;
   String? _message;
+  String? _listingId;
+  bool _publicationChecked = false;
+  bool _publicationBusy = false;
+  bool _confirmingPublication = false;
+  String? _publicationMessage;
+  String? _publicationPendingId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.report.fundraisingAction != null &&
+        widget.publications != null) {
+      _checkPublication();
+    }
+  }
+
+  @override
+  void didUpdateWidget(ReportFundraisingSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.uid != oldWidget.uid ||
+        widget.report.id != oldWidget.report.id ||
+        widget.publications != oldWidget.publications) {
+      _listingId = null;
+      _publicationPendingId = null;
+      _publicationChecked = false;
+      _publicationBusy = false;
+      _confirmingPublication = false;
+      _publicationMessage = null;
+      if (widget.report.fundraisingAction != null &&
+          widget.publications != null) {
+        _checkPublication();
+      }
+      return;
+    }
+    if (widget.report.fundraisingAction != null &&
+        oldWidget.report.fundraisingAction == null &&
+        widget.publications != null) {
+      _checkPublication();
+    }
+  }
+
+  Future<void> _checkPublication() async {
+    final publications = widget.publications;
+    if (_publicationBusy || publications == null) return;
+    final uid = widget.uid;
+    final reportId = widget.report.id;
+    setState(() {
+      _publicationBusy = true;
+      _publicationMessage = null;
+    });
+    try {
+      final listing = await publications.checkPublication(uid, reportId);
+      if (!mounted ||
+          widget.uid != uid ||
+          widget.report.id != reportId ||
+          widget.publications != publications) {
+        return;
+      }
+      setState(() {
+        _listingId = listing?.id;
+        _publicationChecked = true;
+        _confirmingPublication = false;
+        if (listing != null) _publicationPendingId = null;
+      });
+    } catch (_) {
+      if (mounted && widget.uid == uid && widget.report.id == reportId) {
+        setState(
+          () => _publicationMessage =
+              'Status publikasi belum dapat dikonfirmasi.',
+        );
+      }
+    } finally {
+      if (mounted && widget.uid == uid && widget.report.id == reportId) {
+        setState(() => _publicationBusy = false);
+      }
+    }
+  }
+
+  Future<void> _publish() async {
+    final publications = widget.publications;
+    if (!_confirmingPublication ||
+        !_publicationChecked ||
+        _publicationBusy ||
+        _listingId != null ||
+        publications == null) {
+      return;
+    }
+    final id = _publicationPendingId ?? publications.newId();
+    final uid = widget.uid;
+    final reportId = widget.report.id;
+    setState(() {
+      _publicationBusy = true;
+      _confirmingPublication = false;
+      _publicationMessage = null;
+      _publicationPendingId = id;
+    });
+    try {
+      final result = await publications.publish(uid, reportId, id);
+      if (mounted &&
+          widget.uid == uid &&
+          widget.report.id == reportId &&
+          widget.publications == publications) {
+        setState(() {
+          _listingId = result.id;
+          _publicationPendingId = null;
+          _publicationMessage = result.id == id
+              ? 'Ringkasan kampanye terbit.'
+              : 'Ringkasan lain sudah terbit di server.';
+        });
+      }
+    } catch (_) {
+      if (mounted && widget.uid == uid && widget.report.id == reportId) {
+        setState(
+          () => _publicationMessage = 'Hasil publikasi belum pasti. Periksa status di server sebelum mencoba lagi.',
+        );
+      }
+    } finally {
+      if (mounted && widget.uid == uid && widget.report.id == reportId) {
+        setState(() => _publicationBusy = false);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -186,6 +311,55 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
           ),
           for (final item in action.costBreakdown)
             Text('${item.description}: Rp${item.amountRupiah}'),
+          if (widget.publications != null) ...[
+            const SizedBox(height: 8),
+            if (_publicationMessage != null)
+              Semantics(liveRegion: true, child: Text(_publicationMessage!)),
+            if (_publicationBusy) const LinearProgressIndicator(),
+            if (_listingId != null)
+              const Text('Ringkasan kampanye telah terbit untuk akun lain.'),
+            if (!_publicationBusy && !_publicationChecked)
+              OutlinedButton(
+                onPressed: _checkPublication,
+                child: const Text('Periksa publikasi di server'),
+              ),
+            if (_publicationChecked &&
+                _listingId == null &&
+                !_publicationBusy &&
+                _publicationPendingId != null)
+              OutlinedButton(
+                onPressed: () => setState(() => _confirmingPublication = true),
+                child: const Text('Coba terbitkan ulang'),
+              ),
+            if (_publicationChecked &&
+                _listingId == null &&
+                !_publicationBusy &&
+                _publicationPendingId == null)
+              if (_confirmingPublication) ...[
+                Text(
+                  'Akun lain akan melihat target Rp${action.targetRupiah}, batas ${action.timeZone.formatSchedule(action.deadlineAt)}, dan zona waktu. Rincian biaya, foto, dan laporan tetap privat.',
+                ),
+                FilledButton(
+                  onPressed: _publish,
+                  child: const Text('Konfirmasi terbitkan ringkasan'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _confirmingPublication = false),
+                  child: const Text('Batal'),
+                ),
+              ] else
+                OutlinedButton(
+                  onPressed: () =>
+                      setState(() => _confirmingPublication = true),
+                  child: const Text('Terbitkan ringkasan kampanye'),
+                ),
+            if (_publicationChecked)
+              OutlinedButton(
+                onPressed: _publicationBusy ? null : _checkPublication,
+                child: const Text('Segarkan status publikasi'),
+              ),
+          ],
         ] else if (widget.report.status == reportedStatus &&
             widget.report.action == null)
           if (!_editing)

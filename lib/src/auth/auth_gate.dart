@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fundraising/fundraising_listing.dart';
 import '../navigation/reresik_shell.dart';
 import '../report/admin_cleanup_screen.dart';
 import '../report/cleanup_review.dart';
@@ -19,6 +20,7 @@ class AuthGate extends StatefulWidget {
     required this.reports,
     required this.listings,
     this.enrollments,
+    this.fundraisingListings,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -27,6 +29,7 @@ class AuthGate extends StatefulWidget {
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
+  final FundraisingListingRepository? fundraisingListings;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -181,6 +184,7 @@ class _AuthGateState extends State<AuthGate> {
             reports: widget.reports,
             listings: widget.listings,
             enrollments: widget.enrollments,
+            fundraisingListings: widget.fundraisingListings,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
             onOpenAdmin: reports is CleanupReviewRepository && adminAllowed

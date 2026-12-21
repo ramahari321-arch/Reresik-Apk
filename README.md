@@ -34,6 +34,16 @@ lagi dengan data sama. Kampanye hanya terlihat oleh pemilik, berstatus
 donasi, pembayaran, pencairan, pembagian publik, atau bukti kerja bakti untuk
 kampanye ini. Pilihan kerja bakti lama tetap berjalan terpisah.
 
+Setelah kampanye privat tersimpan, pemilik dapat memilih **Terbitkan ringkasan
+kampanye**, meninjau target, batas waktu, dan zona yang akan dilihat akun lain,
+lalu menekan **Konfirmasi terbitkan ringkasan**. Tidak ada publikasi otomatis.
+**Beranda > Galang dana terbuka** menampilkan maksimal 20 ringkasan kampanye
+yang belum melewati batas waktu. Akun lain hanya melihat target dan batas
+waktu; rincian biaya, lokasi, laporan, dan foto tetap privat. **Segarkan
+kampanye** memuat ulang daftar. Jika hasil publikasi belum pasti, pemilik
+memilih **Segarkan status publikasi** sebelum mencoba kembali. Donasi
+simulasi, progres dana, dan penarikan publikasi belum tersedia.
+
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**
 untuk memotret dan meminta pembacaan GPS baru. Tidak ada pilihan galeri atau

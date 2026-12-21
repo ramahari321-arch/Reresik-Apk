@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../fundraising/fundraising_listing.dart';
 import '../sharing/report_sharing_section.dart';
 import '../sharing/work_party_enrollment.dart';
 import 'decode_report_photo.dart';
@@ -22,6 +23,7 @@ class ReportDetailScreen extends StatefulWidget {
     this.cleanupAttempt,
     this.sharing,
     this.enrollments,
+    this.fundraisingListings,
   });
 
   final String uid;
@@ -31,6 +33,7 @@ class ReportDetailScreen extends StatefulWidget {
   final CleanupEvidenceAttempt Function()? cleanupAttempt;
   final ReportSharingState Function()? sharing;
   final WorkPartyEnrollmentRepository? enrollments;
+  final FundraisingListingRepository? fundraisingListings;
 
   @override
   State<ReportDetailScreen> createState() => _ReportDetailScreenState();
@@ -155,6 +158,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               uid: widget.uid,
               repository: widget.repository,
               onReport: _acceptUpdate,
+              publications: widget.fundraisingListings,
             ),
             if (widget.sharing != null)
               if (report.action case final action?) ...[

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
+import '../fundraising/fundraising_feed.dart';
+import '../fundraising/fundraising_listing.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
@@ -38,6 +40,7 @@ class ReresikShell extends StatefulWidget {
     this.reports,
     required this.listings,
     this.enrollments,
+    this.fundraisingListings,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -49,6 +52,7 @@ class ReresikShell extends StatefulWidget {
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
+  final FundraisingListingRepository? fundraisingListings;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -64,6 +68,7 @@ class _ReresikShellState extends State<ReresikShell> {
   bool _mapVisited = false;
   bool _showJoined = false;
   bool _showInvitations = false;
+  String? _fundraisingListingId;
   final _sharing = <String, ReportSharingState>{};
   final _cleanupAttempts = <String, CleanupEvidenceAttempt>{};
 
@@ -80,6 +85,7 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = null;
       _showJoined = false;
       _showInvitations = false;
+      _fundraisingListingId = null;
     }
   }
 
@@ -105,13 +111,19 @@ class _ReresikShellState extends State<ReresikShell> {
   }
 
   void _select(_Section section) {
-    if (section == _section && _detailId == null && !_showInvitations) return;
+    if (section == _section &&
+        _detailId == null &&
+        !_showInvitations &&
+        _fundraisingListingId == null) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _section = section;
       _detailId = null;
       _showJoined = false;
       _showInvitations = false;
+      _fundraisingListingId = null;
       if (section == _Section.map) _mapVisited = true;
     });
   }
@@ -123,6 +135,16 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = id;
       _showJoined = false;
       _showInvitations = false;
+      _fundraisingListingId = null;
+    });
+  }
+
+  void _openFundraising(String id) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _section = _Section.home;
+      _detailId = null;
+      _fundraisingListingId = id;
     });
   }
 
@@ -132,14 +154,19 @@ class _ReresikShellState extends State<ReresikShell> {
     final showingDetail = _detailId != null;
     final showingListing =
         _section == _Section.home && widget.listingId != null;
+    final showingFundraising =
+        _section == _Section.home &&
+        _fundraisingListingId != null &&
+        !showingListing;
     final showingMap = _section == _Section.map && !showingDetail;
     final repository = widget.reports?.repository;
     return PopScope<Object?>(
-      canPop: !showingDetail && !showingListing,
+      canPop: !showingDetail && !showingListing && !showingFundraising,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (showingDetail) _select(_section);
         if (showingListing) widget.onSelectListing(null);
+        if (showingFundraising) _select(_Section.home);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -160,9 +187,17 @@ class _ReresikShellState extends State<ReresikShell> {
                 ? 'Detail laporan'
                 : showingListing
                 ? 'Aksi terbuka'
+                : showingFundraising
+                ? 'Galang dana terbuka'
                 : _section.title,
           ),
-          leading: showingListing
+          leading: showingFundraising
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: 'Tutup ringkasan kampanye',
+                  onPressed: () => _select(_Section.home),
+                )
+              : showingListing
               ? IconButton(
                   icon: const BackButtonIcon(),
                   tooltip: 'Tutup aksi terbuka',
@@ -233,6 +268,7 @@ class _ReresikShellState extends State<ReresikShell> {
         cleanupAttempt: () =>
             _cleanupAttempts.putIfAbsent(id, CleanupEvidenceAttempt.new),
         enrollments: widget.enrollments,
+        fundraisingListings: widget.fundraisingListings,
         sharing: listings == null
             ? null
             : () => _sharing.putIfAbsent(
@@ -287,6 +323,14 @@ class _ReresikShellState extends State<ReresikShell> {
         id: listingId,
       );
     }
+    if (_fundraisingListingId case final listingId?
+        when _section == _Section.home && widget.fundraisingListings != null) {
+      return FundraisingListingDetail(
+        key: ValueKey((widget.uid, widget.fundraisingListings, listingId)),
+        repository: widget.fundraisingListings!,
+        id: listingId,
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: switch (_section) {
@@ -309,6 +353,14 @@ class _ReresikShellState extends State<ReresikShell> {
               key: ValueKey((widget.uid, listings)),
               repository: listings,
               onOpen: widget.onSelectListing,
+            ),
+          ],
+          if (widget.fundraisingListings case final fundraising?) ...[
+            const SizedBox(height: 24),
+            FundraisingFeed(
+              key: ValueKey((widget.uid, fundraising)),
+              repository: fundraising,
+              onOpen: _openFundraising,
             ),
           ],
         ],

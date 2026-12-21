@@ -1,0 +1,74 @@
+'use strict';
+const assert = require('node:assert/strict');
+const root = 'http://127.0.0.1:8080/v1/projects/demo-reresik/databases/(default)/documents';
+const project = 'projects/demo-reresik/databases/(default)/documents';
+const str = stringValue => ({stringValue});
+const int = value => ({integerValue:String(value)});
+const time = date => ({timestampValue:date.toISOString()});
+const map = fields => ({mapValue:{fields}});
+const list = values => ({arrayValue:{values}});
+const req = (path,token,method='GET',body) => fetch(`${root}${path}`,{
+  method,headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:`Bearer ${token}`})},
+  ...(body&&{body:JSON.stringify(body)}),
+});
+async function expect(response,code,label) {
+  assert.equal(response.status,code,`${label}: ${await response.text()}`);
+}
+async function account(label) {
+  const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({email:`fund-publish-${label}-${Date.now()}@example.test`,password:'ReresikTest123!',returnSecureToken:true}),
+  });
+  assert.equal(response.status,200,await response.clone().text());
+  return response.json();
+}
+async function main() {
+  const [owner,other]=await Promise.all([account('owner'),account('other')]);
+  const reportId=`${owner.localId}_00000000000000000001`;
+  const name=`${project}/reports/${reportId}`;
+  const reportPath=`/reports/${reportId}`;
+  const deadline=new Date(Date.now()+7*86400000);
+  const report={uid:str(owner.localId),photoPath:str(`reports/${owner.localId}/${reportId}/before.jpg`),
+    latitude:{doubleValue:-7.77},longitude:{doubleValue:110.38},accuracy:int(12),
+    category:str('Plastik'),volume:str('Sedang'),description:str('Rahasia pemilik'),
+    capturedAt:time(new Date()),status:str('Dilaporkan')};
+  await expect(await req(':commit',owner.idToken,'POST',{writes:[{update:{name,fields:report},
+    updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:false}}]}),200,'seed owner report');
+  const action=map({kind:str('galang_dana'),deadlineAt:time(deadline),timeZone:str('WIB'),
+    targetRupiah:int(12000),costBreakdown:list([map({description:str('Kantong'),amountRupiah:int(12000)})])});
+  await expect(await req(`${reportPath}?updateMask.fieldPaths=status&updateMask.fieldPaths=action`,owner.idToken,'PATCH',
+    {fields:{status:str('Aksi Berjalan'),action}}),200,'owner starts campaign');
+  const id='Abcdefghij1234567890';
+  const summary={deadlineAt:time(deadline),timeZone:str('WIB'),targetRupiah:int(12000)};
+  const listingPath=`/fundraisingListings/${id}`;
+  const linkPath=`/fundraisingListingLinks/${id}`;
+  const names={listing:`${project}${listingPath}`,link:`${project}${linkPath}`};
+  const pointerWrite={update:{name,fields:{fundraisingListingId:str(id)}},
+    updateMask:{fieldPaths:['fundraisingListingId']},currentDocument:{exists:true}};
+  const linkWrite={update:{name:names.link,fields:{reportId:str(reportId)}},currentDocument:{exists:false}};
+  const listingWrite=fields=>({update:{name:names.listing,fields},currentDocument:{exists:false}});
+  const commit=(writes,token=owner.idToken)=>req(':commit',token,'POST',{writes});
+  await expect(await commit([pointerWrite]),403,'pointer alone');
+  await expect(await commit([linkWrite,listingWrite(summary)]),403,'listing without pointer');
+  await expect(await commit([pointerWrite,linkWrite,listingWrite({...summary,description:str('bocor')})]),403,'extra public field');
+  await expect(await commit([pointerWrite,linkWrite,listingWrite({...summary,targetRupiah:int(1)})]),403,'wrong target');
+  await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)],other.idToken),403,'foreign publish');
+  await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)]),200,'owner publishes atomically');
+  const read=await req(listingPath,other.idToken);
+  assert.equal(read.status,200,await read.clone().text());
+  assert.deepEqual((await read.json()).fields,summary,'public summary only');
+  await expect(await req(listingPath),403,'anonymous listing denied');
+  await expect(await req(linkPath,other.idToken),403,'private link denied');
+  await expect(await req(reportPath,other.idToken),403,'private report denied');
+  await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)]),403,'second publication denied');
+  await expect(await req(`${listingPath}?updateMask.fieldPaths=targetRupiah`,owner.idToken,'PATCH',
+    {fields:{targetRupiah:int(999)}}),403,'summary immutable');
+  const query=await req(':runQuery',other.idToken,'POST',{structuredQuery:{from:[{collectionId:'fundraisingListings'}],
+    where:{fieldFilter:{field:{fieldPath:'deadlineAt'},op:'GREATER_THAN',value:time(new Date())}},
+    orderBy:[{field:{fieldPath:'deadlineAt'},direction:'ASCENDING'}],limit:20}});
+  assert.equal(query.status,200,await query.clone().text());
+  assert((await query.json()).some(result=>result.document?.name===names.listing),'discovery query finds listing');
+  console.log('Fundraising publication: owner atomic three-write, public minimal read/query, partial/forged/foreign/anonymous denied.');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

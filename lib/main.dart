@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'src/auth/auth_bootstrap.dart';
 import 'src/auth/auth_gate.dart';
 import 'src/auth/auth_service.dart';
+import 'src/fundraising/fundraising_listing.dart';
 import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
@@ -19,6 +20,7 @@ Future<void> main() async {
         reports: services.reports,
         listings: services.listings,
         enrollments: services.enrollments,
+        fundraisingListings: services.fundraisingListings,
         initialListingId: uri == null ? null : workPartyListingIdFromUri(uri),
       ),
     );
@@ -38,6 +40,7 @@ class MyApp extends StatefulWidget {
     this.reports,
     this.listings,
     this.enrollments,
+    this.fundraisingListings,
     this.initialListingId,
     this.setupMessage,
   });
@@ -46,6 +49,7 @@ class MyApp extends StatefulWidget {
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
+  final FundraisingListingRepository? fundraisingListings;
   final String? initialListingId;
   final String? setupMessage;
 
@@ -97,6 +101,7 @@ class _MyAppState extends State<MyApp> {
               reports: widget.reports,
               listings: widget.listings,
               enrollments: widget.enrollments,
+              fundraisingListings: widget.fundraisingListings,
               listingId: _listingId,
               onSelectListing: _selectListing,
             )

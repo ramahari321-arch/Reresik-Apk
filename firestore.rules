@@ -82,6 +82,43 @@ service cloud.firestore {
         && fundraisingTotal(action.costBreakdown) == action.targetRupiah;
     }
 
+    function fundraisingListingPath(id) {
+      return /databases/$(database)/documents/fundraisingListings/$(id);
+    }
+
+    function fundraisingLinkPath(id) {
+      return /databases/$(database)/documents/fundraisingListingLinks/$(id);
+    }
+
+    function validFundraisingListing(listing, action) {
+      return listing is map
+        && listing.keys().hasOnly(['deadlineAt', 'timeZone', 'targetRupiah'])
+        && listing.keys().hasAll(['deadlineAt', 'timeZone', 'targetRupiah'])
+        && listing.deadlineAt == action.deadlineAt
+        && listing.timeZone == action.timeZone
+        && listing.targetRupiah == action.targetRupiah;
+    }
+
+    function createsFundraisingPublication(reportId, id, before, after) {
+      return ownsId(reportId) && validListingId(id)
+        && before.uid == request.auth.uid && before.status == 'Aksi Berjalan'
+        && before.action.kind == 'galang_dana'
+        && before.action.deadlineAt > request.time
+        && !before.keys().hasAny(['fundraisingListingId'])
+        && after.diff(before).affectedKeys().hasOnly(['fundraisingListingId'])
+        && after.fundraisingListingId == id
+        && !exists(fundraisingListingPath(id))
+        && !exists(fundraisingLinkPath(id))
+        && getAfter(fundraisingLinkPath(id)).data == {'reportId': reportId}
+        && validFundraisingListing(getAfter(fundraisingListingPath(id)).data, before.action);
+    }
+
+    function createsLinkedFundraisingListing(id) {
+      let reportId = getAfter(fundraisingLinkPath(id)).data.reportId;
+      return createsFundraisingPublication(reportId, id,
+        get(reportPath(reportId)).data, getAfter(reportPath(reportId)).data);
+    }
+
     function validListingId(id) {
       return id is string && id.matches('[a-zA-Z0-9]{20}');
     }
@@ -293,6 +330,25 @@ service cloud.firestore {
         ? createsPrivatePointer(reportId, resource.data, request.resource.data)
         : createsPublication(reportId, request.resource.data.listingId,
           resource.data, request.resource.data);
+      allow update: if createsFundraisingPublication(reportId,
+        request.resource.data.fundraisingListingId, resource.data, request.resource.data);
+    }
+
+    match /fundraisingListings/{listingId} {
+      allow get: if request.auth != null && validListingId(listingId);
+      allow list: if request.auth != null && request.query.limit is int
+        && request.query.limit > 0 && request.query.limit <= 20;
+      allow create: if request.auth != null && validListingId(listingId)
+        && createsLinkedFundraisingListing(listingId);
+    }
+
+    match /fundraisingListingLinks/{listingId} {
+      allow create: if request.auth != null && validListingId(listingId)
+        && request.resource.data.keys().hasOnly(['reportId'])
+        && request.resource.data.keys().hasAll(['reportId'])
+        && createsFundraisingPublication(request.resource.data.reportId, listingId,
+          get(reportPath(request.resource.data.reportId)).data,
+          getAfter(reportPath(request.resource.data.reportId)).data);
     }
 
     match /reports/{reportId}/cleanupReviews/{attemptId} {
