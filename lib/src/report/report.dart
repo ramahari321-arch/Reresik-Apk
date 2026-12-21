@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import 'work_party_action.dart';
+import 'fundraising_action.dart';
 
 const reportPhotoByteLimit = 1024 * 1024;
 const reportPhotoMaxDimension = 1280;
@@ -94,6 +95,7 @@ class SavedReport {
     required this.createdAt,
     required this.photoPath,
     this.action,
+    this.fundraisingAction,
     this.cleanupEvidence,
     this.cleanupRejection,
   });
@@ -108,6 +110,7 @@ class SavedReport {
   final DateTime createdAt;
   final String? photoPath;
   final WorkPartyAction? action;
+  final FundraisingAction? fundraisingAction;
   final CleanupEvidence? cleanupEvidence;
   final ({String note, DateTime decidedAt})? cleanupRejection;
 }
@@ -202,12 +205,17 @@ class WorkPartyRejection extends ReportFailure {
   const WorkPartyRejection(super.message);
 }
 
+class FundraisingRejection extends ReportFailure {
+  const FundraisingRejection(super.message);
+}
+
 /// This draft was definitively rejected without an accepted receipt.
 class CleanupEvidenceRejection extends ReportFailure {
   const CleanupEvidenceRejection(super.message);
 }
 
 typedef WorkPartyResult = ({SavedReport report, bool conflict});
+typedef FundraisingResult = ({SavedReport report, bool conflict});
 typedef CleanupEvidenceResult = ({SavedReport report, bool conflict});
 
 abstract interface class ReportCamera {
@@ -246,6 +254,16 @@ abstract interface class ReportRepository {
     String uid,
     String id,
     WorkPartyAction action,
+  );
+  Future<FundraisingResult> startFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
+  );
+  Future<FundraisingResult?> checkFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
   );
   Future<Uint8List> loadPhoto(String uid, SavedReport report);
   String newEvidenceAttemptId();

@@ -9,6 +9,7 @@ import 'decode_report_photo.dart';
 import 'report.dart';
 import 'report_photo_client.dart';
 import 'report_cleanup_section.dart';
+import 'report_fundraising_section.dart';
 import 'report_work_party_section.dart';
 
 class ReportDetailScreen extends StatefulWidget {
@@ -117,7 +118,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             ),
             const SizedBox(height: 8),
             Text('Status: ${report.status}'),
-            if (report.action != null && _error == null)
+            if ((report.action != null || report.fundraisingAction != null) &&
+                _error == null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: OutlinedButton(
@@ -137,6 +139,18 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             const SizedBox(height: 16),
             ReportWorkPartySection(
               key: ValueKey((widget.uid, widget.reportId, widget.repository)),
+              report: report,
+              uid: widget.uid,
+              repository: widget.repository,
+              onReport: _acceptUpdate,
+            ),
+            ReportFundraisingSection(
+              key: ValueKey((
+                'fundraising',
+                widget.uid,
+                widget.reportId,
+                widget.repository,
+              )),
               report: report,
               uid: widget.uid,
               repository: widget.repository,

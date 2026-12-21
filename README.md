@@ -24,6 +24,16 @@ ulangi dengan data yang sama atau pilih **Periksa laporan di server**. Buka
 ulang detail untuk melihat data terbaru; segarkan riwayat atau peta untuk
 melihat status terbaru di daftar.
 
+Sebagai alternatif yang saling eksklusif, pemilik laporan `Dilaporkan` dapat
+memilih **Mulai galang dana**. Isi target rupiah (Rp1–Rp1.000.000.000), 1–5
+rincian biaya yang totalnya sama dengan target, serta tanggal, jam, dan zona
+waktu batas akhir (maksimal 365 hari). **Simpan kampanye privat** mengunci jenis
+aksi setelah server mengonfirmasi; hasil belum pasti dapat dicek atau dicoba
+lagi dengan data sama. Kampanye hanya terlihat oleh pemilik, berstatus
+`Aksi Berjalan` sebagai rencana, **bukan** tanda uang sudah diterima. Belum ada
+donasi, pembayaran, pencairan, pembagian publik, atau bukti kerja bakti untuk
+kampanye ini. Pilihan kerja bakti lama tetap berjalan terpisah.
+
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**
 untuk memotret dan meminta pembacaan GPS baru. Tidak ada pilihan galeri atau

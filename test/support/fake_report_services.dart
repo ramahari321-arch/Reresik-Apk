@@ -3,6 +3,7 @@ import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/report/fundraising_action.dart';
 
 class FakeReportCamera implements ReportCamera {
   FakeReportCameraSession? session;
@@ -66,6 +67,14 @@ class FakeReportRepository implements ReportRepository {
   final detailCalls = <({String uid, String id})>[];
   final actionCalls = <({String uid, String id, WorkPartyAction action})>[];
   final actionChecks = <({String uid, String id, WorkPartyAction action})>[];
+  final fundraisingCalls =
+      <({String uid, String id, FundraisingAction action})>[];
+  final fundraisingChecks =
+      <({String uid, String id, FundraisingAction action})>[];
+  Future<FundraisingResult> Function(String, String, FundraisingAction)?
+  onStartFundraising;
+  Future<FundraisingResult?> Function(String, String, FundraisingAction)?
+  onCheckFundraising;
   final photoCalls = <({String uid, String id})>[];
   Future<void> Function()? onSubmit;
   Future<ReportPage> Function(String uid, ReportCursor? after)? onList;
@@ -141,6 +150,26 @@ class FakeReportRepository implements ReportRepository {
   ) async {
     actionChecks.add((uid: uid, id: id, action: action));
     return onCheckWorkParty?.call(uid, id, action);
+  }
+
+  @override
+  Future<FundraisingResult> startFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
+  ) async {
+    fundraisingCalls.add((uid: uid, id: id, action: action));
+    return onStartFundraising!(uid, id, action);
+  }
+
+  @override
+  Future<FundraisingResult?> checkFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
+  ) async {
+    fundraisingChecks.add((uid: uid, id: id, action: action));
+    return onCheckFundraising?.call(uid, id, action);
   }
 
   @override

@@ -42,6 +42,46 @@ service cloud.firestore {
         && action.volunteerQuota <= 100;
     }
 
+    function validFundraisingItem(item) {
+      return item is map && item.keys().hasOnly(['description', 'amountRupiah'])
+        && item.keys().hasAll(['description', 'amountRupiah'])
+        && item.description is string && item.description == item.description.trim()
+        && item.description.size() > 0 && item.description.size() <= 160
+        && item.description.toUtf8().size() <= 640
+        && item.amountRupiah is int && item.amountRupiah >= 1
+        && item.amountRupiah <= 1000000000;
+    }
+
+    function validFundraisingItems(items) {
+      return items is list && items.size() >= 1 && items.size() <= 5
+        && validFundraisingItem(items[0])
+        && (items.size() < 2 || validFundraisingItem(items[1]))
+        && (items.size() < 3 || validFundraisingItem(items[2]))
+        && (items.size() < 4 || validFundraisingItem(items[3]))
+        && (items.size() < 5 || validFundraisingItem(items[4]));
+    }
+
+    function fundraisingTotal(items) {
+      return items[0].amountRupiah
+        + (items.size() >= 2 ? items[1].amountRupiah : 0)
+        + (items.size() >= 3 ? items[2].amountRupiah : 0)
+        + (items.size() >= 4 ? items[3].amountRupiah : 0)
+        + (items.size() >= 5 ? items[4].amountRupiah : 0);
+    }
+
+    function validFundraising(action) {
+      let fields = ['kind', 'targetRupiah', 'costBreakdown', 'deadlineAt', 'timeZone'];
+      return action is map && action.keys().hasOnly(fields) && action.keys().hasAll(fields)
+        && action.kind == 'galang_dana'
+        && action.targetRupiah is int && action.targetRupiah >= 1
+        && action.targetRupiah <= 1000000000
+        && action.deadlineAt is timestamp && action.deadlineAt > request.time
+        && action.deadlineAt <= request.time + duration.value(365, 'd')
+        && action.timeZone in ['WIB', 'WITA', 'WIT']
+        && validFundraisingItems(action.costBreakdown)
+        && fundraisingTotal(action.costBreakdown) == action.targetRupiah;
+    }
+
     function validListingId(id) {
       return id is string && id.matches('[a-zA-Z0-9]{20}');
     }
@@ -232,7 +272,8 @@ service cloud.firestore {
         && !resource.data.keys().hasAny(['action'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'action'])
         && request.resource.data.status == 'Aksi Berjalan'
-        && validWorkParty(request.resource.data.action);
+        && (validWorkParty(request.resource.data.action)
+          || validFundraising(request.resource.data.action));
       allow update: if ownsId(reportId)
         && resource.data.uid == request.auth.uid
         && resource.data.action.kind == 'kerja_bakti'

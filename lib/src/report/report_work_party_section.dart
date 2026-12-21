@@ -59,7 +59,11 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
       : null;
 
   Future<void> _save() async {
-    if (_busy || widget.report.action != null) return;
+    if (_busy ||
+        widget.report.action != null ||
+        widget.report.fundraisingAction != null) {
+      return;
+    }
     final retry = _pending;
     WorkPartyAction action;
     if (retry != null) {
@@ -159,7 +163,8 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
           Text('Jadwal: ${action.timeZone.formatSchedule(action.scheduledAt)}'),
           Text('Titik temu: ${action.meetingPoint}'),
           Text('Kuota relawan: ${action.volunteerQuota}'),
-        ] else if (widget.report.status == reportedStatus)
+        ] else if (widget.report.status == reportedStatus &&
+            widget.report.fundraisingAction == null)
           if (_editing)
             Form(
               key: _form,

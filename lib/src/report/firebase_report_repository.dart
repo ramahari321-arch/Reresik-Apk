@@ -6,6 +6,7 @@ import 'cleanup_review.dart';
 import 'report.dart';
 import 'report_photo_client.dart';
 import 'work_party_action.dart';
+import 'fundraising_action.dart';
 
 const _pageSize = 20;
 const _server = GetOptions(source: Source.server);
@@ -244,6 +245,68 @@ class FirebaseReportRepository
     _workPartyFields(action),
   );
 
+  @override
+  Future<FundraisingResult> startFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
+  ) async {
+    if (!isValidFundraisingAction(action, DateTime.now().toUtc())) {
+      throw const FundraisingRejection('Rincian galang dana tidak valid.');
+    }
+    final report = _reports.doc(id);
+    final requested = _fundraisingFields(action);
+    try {
+      FundraisingResult? result;
+      await _firestore.runTransaction<void>((transaction) async {
+        final document = await transaction.get(report);
+        result = _existingFundraising(document, uid, requested);
+        if (result != null) return;
+        final data = document.data();
+        if (data == null ||
+            data['uid'] != uid ||
+            data['status'] != reportedStatus) {
+          return;
+        }
+        transaction.update(report, {
+          'status': actionInProgressStatus,
+          'action': requested,
+        });
+        result = (
+          report: _savedReport(document, committedFundraising: action),
+          conflict: false,
+        );
+      }, maxAttempts: 1);
+      if (result == null) {
+        throw const FundraisingRejection('Laporan tidak dapat memulai aksi.');
+      }
+      return result!;
+    } on FirebaseException catch (error) {
+      final definiteDenial =
+          error.code == 'permission-denied' || error.code == 'invalid-argument';
+      if (!definiteDenial &&
+          error.code != 'aborted' &&
+          error.code != 'failed-precondition') {
+        rethrow;
+      }
+      final existing = await checkFundraising(uid, id, action);
+      if (existing != null) return existing;
+      if (!definiteDenial) rethrow;
+      throw const FundraisingRejection('Aksi galang dana ditolak.');
+    }
+  }
+
+  @override
+  Future<FundraisingResult?> checkFundraising(
+    String uid,
+    String id,
+    FundraisingAction action,
+  ) async => _existingFundraising(
+    await _readConfirmedReport(id),
+    uid,
+    _fundraisingFields(action),
+  );
+
   Future<DocumentSnapshot<Map<String, dynamic>>> _readConfirmedReport(
     String id,
   ) => _readConfirmed(_reports.doc(id));
@@ -311,6 +374,69 @@ class FirebaseReportRepository
     'meetingPoint': action.meetingPoint,
     'volunteerQuota': action.volunteerQuota,
   };
+
+  Map<String, Object> _fundraisingFields(FundraisingAction action) => {
+    'kind': FundraisingAction.kind,
+    'targetRupiah': action.targetRupiah,
+    'costBreakdown': action.costBreakdown
+        .map(
+          (cost) => {
+            'description': cost.description,
+            'amountRupiah': cost.amountRupiah,
+          },
+        )
+        .toList(),
+    'deadlineAt': Timestamp.fromDate(action.deadlineAt),
+    'timeZone': action.timeZone.label,
+  };
+
+  FundraisingResult? _existingFundraising(
+    DocumentSnapshot<Map<String, dynamic>> document,
+    String uid,
+    Map<String, Object> requested,
+  ) {
+    final data = document.data();
+    if (data == null || data['uid'] != uid || data['action'] == null) {
+      return null;
+    }
+    final report = _savedReport(document);
+    final fields = data['action'];
+    final matches =
+        const {
+          actionInProgressStatus,
+          awaitingVerificationStatus,
+          cleanupRejectedStatus,
+          cleanupCompletedStatus,
+        }.contains(report.status) &&
+        fields is Map &&
+        fields.length == requested.length &&
+        requested.entries.every(
+          (field) => field.key == 'costBreakdown'
+              ? _sameFundraisingCosts(fields[field.key], field.value)
+              : fields[field.key] == field.value,
+        );
+    return (report: report, conflict: !matches);
+  }
+
+  bool _sameFundraisingCosts(Object? actual, Object? expected) {
+    if (actual is! List ||
+        expected is! List ||
+        actual.length != expected.length) {
+      return false;
+    }
+    for (var i = 0; i < actual.length; i++) {
+      if (actual[i] is! Map ||
+          expected[i] is! Map ||
+          !_matchesFields(
+            actual[i],
+            Map<String, Object?>.from(expected[i] as Map),
+            exact: true,
+          )) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   WorkPartyResult? _existingWorkParty(
     DocumentSnapshot<Map<String, dynamic>> document,
@@ -546,6 +672,7 @@ class FirebaseReportRepository
   SavedReport _savedReport(
     DocumentSnapshot<Map<String, dynamic>> document, {
     WorkPartyAction? committedAction,
+    FundraisingAction? committedFundraising,
     ({String note, DateTime decidedAt})? rejection,
   }) {
     final data = document.data()!;
@@ -554,7 +681,7 @@ class FirebaseReportRepository
       id: document.id,
       category: data['category'] as String,
       volume: data['volume'] as String,
-      status: committedAction == null
+      status: committedAction == null && committedFundraising == null
           ? data['status'] as String
           : actionInProgressStatus,
       description: data['description'] as String,
@@ -567,6 +694,8 @@ class FirebaseReportRepository
       createdAt: (data['createdAt'] as Timestamp).toDate(),
       photoPath: photoPath is String ? photoPath : null,
       action: committedAction ?? _readAction(data['action']),
+      fundraisingAction:
+          committedFundraising ?? _readFundraising(data['action']),
       cleanupEvidence: _readCleanupEvidence(data['cleanupEvidence']),
       cleanupRejection: rejection,
     );
@@ -587,6 +716,7 @@ class FirebaseReportRepository
   WorkPartyAction? _readAction(Object? value) {
     if (value == null) return null;
     final data = value as Map<String, dynamic>;
+    if (data['kind'] == FundraisingAction.kind) return null;
     if (data['kind'] != WorkPartyAction.kind) {
       throw const ReportFailure('Jenis aksi tidak valid.');
     }
@@ -597,6 +727,31 @@ class FirebaseReportRepository
       ),
       meetingPoint: data['meetingPoint'] as String,
       volunteerQuota: data['volunteerQuota'] as int,
+    );
+  }
+
+  FundraisingAction? _readFundraising(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic>) {
+      throw const ReportFailure('Jenis aksi tidak valid.');
+    }
+    if (value['kind'] == WorkPartyAction.kind) return null;
+    if (value['kind'] != FundraisingAction.kind) {
+      throw const ReportFailure('Jenis aksi tidak valid.');
+    }
+    return FundraisingAction(
+      targetRupiah: value['targetRupiah'] as int,
+      costBreakdown: (value['costBreakdown'] as List).map((item) {
+        final cost = item as Map<String, dynamic>;
+        return FundraisingCost(
+          description: cost['description'] as String,
+          amountRupiah: cost['amountRupiah'] as int,
+        );
+      }).toList(),
+      deadlineAt: (value['deadlineAt'] as Timestamp).toDate(),
+      timeZone: WorkPartyTimeZone.values.firstWhere(
+        (zone) => zone.label == value['timeZone'],
+      ),
     );
   }
 
