@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fundraising/fundraising_feed.dart';
 import '../fundraising/fundraising_listing.dart';
+import '../fundraising/simulated_donation.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
@@ -41,6 +42,7 @@ class ReresikShell extends StatefulWidget {
     required this.listings,
     this.enrollments,
     this.fundraisingListings,
+    this.donations,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -53,6 +55,7 @@ class ReresikShell extends StatefulWidget {
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
   final FundraisingListingRepository? fundraisingListings;
+  final SimulatedDonationRepository? donations;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -329,6 +332,8 @@ class _ReresikShellState extends State<ReresikShell> {
         key: ValueKey((widget.uid, widget.fundraisingListings, listingId)),
         repository: widget.fundraisingListings!,
         id: listingId,
+        donations: widget.donations,
+        uid: widget.uid,
       );
     }
     return ListView(

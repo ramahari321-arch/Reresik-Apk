@@ -4,6 +4,7 @@ import 'src/auth/auth_bootstrap.dart';
 import 'src/auth/auth_gate.dart';
 import 'src/auth/auth_service.dart';
 import 'src/fundraising/fundraising_listing.dart';
+import 'src/fundraising/simulated_donation.dart';
 import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
         listings: services.listings,
         enrollments: services.enrollments,
         fundraisingListings: services.fundraisingListings,
+        donations: services.donations,
         initialListingId: uri == null ? null : workPartyListingIdFromUri(uri),
       ),
     );
@@ -41,6 +43,7 @@ class MyApp extends StatefulWidget {
     this.listings,
     this.enrollments,
     this.fundraisingListings,
+    this.donations,
     this.initialListingId,
     this.setupMessage,
   });
@@ -50,6 +53,7 @@ class MyApp extends StatefulWidget {
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
   final FundraisingListingRepository? fundraisingListings;
+  final SimulatedDonationRepository? donations;
   final String? initialListingId;
   final String? setupMessage;
 
@@ -102,6 +106,7 @@ class _MyAppState extends State<MyApp> {
               listings: widget.listings,
               enrollments: widget.enrollments,
               fundraisingListings: widget.fundraisingListings,
+              donations: widget.donations,
               listingId: _listingId,
               onSelectListing: _selectListing,
             )

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import '../fundraising/firebase_fundraising_listing_repository.dart';
 import '../fundraising/fundraising_listing.dart';
+import '../fundraising/firebase_simulated_donation_repository.dart';
+import '../fundraising/simulated_donation.dart';
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
@@ -22,6 +24,7 @@ Future<
     WorkPartyListingRepository? listings,
     WorkPartyEnrollmentRepository? enrollments,
     FundraisingListingRepository? fundraisingListings,
+    SimulatedDonationRepository? donations,
   })
 >
 initializeFirebase() async {
@@ -60,6 +63,9 @@ initializeFirebase() async {
       fundraisingListings: firestore == null
           ? null
           : FirebaseFundraisingListingRepository(firestore),
+      donations: firestore == null
+          ? null
+          : FirebaseSimulatedDonationRepository(firestore),
     );
   }
 
@@ -103,6 +109,9 @@ initializeFirebase() async {
     fundraisingListings: firestore == null
         ? null
         : FirebaseFundraisingListingRepository(firestore),
+    donations: firestore == null
+        ? null
+        : FirebaseSimulatedDonationRepository(firestore),
   );
 }
 

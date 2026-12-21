@@ -69,6 +69,23 @@ async function main() {
     orderBy:[{field:{fieldPath:'deadlineAt'},direction:'ASCENDING'}],limit:20}});
   assert.equal(query.status,200,await query.clone().text());
   assert((await query.json()).some(result=>result.document?.name===names.listing),'discovery query finds listing');
+  const donationPath=`${listingPath}/simulatedDonations/${other.localId}`;
+  const donationName=`${project}${donationPath}`;
+  const donation=amount=>({writes:[{update:{name:donationName,fields:{
+    uid:str(other.localId),amountRupiah:int(amount)}},
+    updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:false}}]});
+  await expect(await req(':commit',other.idToken,'POST',donation(0)),403,'zero donation denied');
+  await expect(await req(':commit',other.idToken,'POST',donation(12001)),403,'over target denied');
+  await expect(await req(':commit',owner.idToken,'POST',donation(500)),403,'foreign donation denied');
+  await expect(await req(':commit',other.idToken,'POST',donation(500)),200,'simulated donation recorded');
+  const donated=await req(donationPath,other.idToken);
+  assert.equal(donated.status,200,await donated.clone().text());
+  assert.equal((await donated.json()).fields.amountRupiah.integerValue,'500');
+  await expect(await req(donationPath,owner.idToken),403,'owner cannot read donor note');
+  await expect(await req(':commit',other.idToken,'POST',donation(700)),409,'duplicate create denied');
+  await expect(await req(`${donationPath}?updateMask.fieldPaths=amountRupiah`,other.idToken,'PATCH',
+    {fields:{amountRupiah:int(700)}}),403,'donation immutable');
   console.log('Fundraising publication: owner atomic three-write, public minimal read/query, partial/forged/foreign/anonymous denied.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

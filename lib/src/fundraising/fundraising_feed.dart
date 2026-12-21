@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'fundraising_listing.dart';
+import 'simulated_donation.dart';
 
 class FundraisingFeed extends StatefulWidget {
   const FundraisingFeed({
@@ -117,10 +118,14 @@ class FundraisingListingDetail extends StatefulWidget {
     super.key,
     required this.repository,
     required this.id,
+    this.donations,
+    this.uid,
   });
 
   final FundraisingListingRepository repository;
   final String id;
+  final SimulatedDonationRepository? donations;
+  final String? uid;
 
   @override
   State<FundraisingListingDetail> createState() =>
@@ -131,11 +136,97 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
   FundraisingListing? _listing;
   bool _loading = false;
   bool _failed = false;
+  SimulatedDonation? _donation;
+  bool _donationChecked = false;
+  bool _donationBusy = false;
+  bool _confirming = false;
+  int? _previewAmount;
+  String? _donationMessage;
+  final _amount = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+    _checkDonation();
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkDonation() async {
+    final repo = widget.donations;
+    final uid = widget.uid;
+    if (repo == null || uid == null || _donationBusy) return;
+    setState(() {
+      _donationBusy = true;
+      _donationMessage = null;
+    });
+    try {
+      final result = await repo.get(widget.id, uid);
+      if (!mounted) return;
+      setState(() {
+        _donation = result;
+        _donationChecked = true;
+        _confirming = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _donationMessage = 'Status simulasi belum terkonfirmasi.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _donationBusy = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    final repo = widget.donations;
+    final uid = widget.uid;
+    final listing = _listing;
+    final amount = _previewAmount;
+    if (!_confirming ||
+        _donation != null ||
+        !_donationChecked ||
+        _donationBusy ||
+        repo == null ||
+        uid == null ||
+        listing == null ||
+        amount == null ||
+        !listing.deadlineAt.isAfter(DateTime.now()) ||
+        !validSimulatedDonationAmount(amount, listing.targetRupiah)) {
+      setState(() => _donationMessage = 'Nominal atau kampanye tidak valid.');
+      return;
+    }
+    setState(() {
+      _donationBusy = true;
+      _confirming = false;
+      _previewAmount = null;
+      _donationMessage = null;
+    });
+    try {
+      final result = await repo.confirm(widget.id, uid, amount);
+      if (mounted) {
+        setState(() {
+          _donation = result;
+          _donationMessage =
+              'Donasi simulasi tercatat. Tidak ada pembayaran nyata.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _donationMessage =
+              'Hasil belum pasti. Periksa status server sebelum mencoba lagi.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _donationBusy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -179,6 +270,70 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
       if (_listing case final listing?) ...[
         Text('Target Rp${listing.targetRupiah}'),
         Text('Batas ${listing.deadline}'),
+        if (widget.donations != null && widget.uid != null) ...[
+          if (_donationBusy) const LinearProgressIndicator(),
+          if (_donationMessage != null) Text(_donationMessage!),
+          if (_donation != null)
+            Text(
+              'Simulasi Anda: Rp${_donation!.amountRupiah}. Tidak ada uang berpindah.',
+            ),
+          if (!_donationChecked && !_donationBusy)
+            OutlinedButton(
+              onPressed: _checkDonation,
+              child: const Text('Periksa status simulasi'),
+            ),
+          if (_donationChecked &&
+              _donation == null &&
+              !_donationBusy &&
+              listing.deadlineAt.isAfter(DateTime.now())) ...[
+            TextField(
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Nominal simulasi (Rp1–Rp${listing.targetRupiah})',
+              ),
+            ),
+            if (_confirming) ...[
+              Text(
+                'Konfirmasi donasi simulasi Rp$_previewAmount. Tidak ada transfer, pembayaran, atau saldo nyata.',
+              ),
+              FilledButton(
+                onPressed: _confirm,
+                child: const Text('Konfirmasi donasi simulasi'),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _confirming = false),
+                child: const Text('Batal'),
+              ),
+            ] else
+              OutlinedButton(
+                onPressed: () {
+                  final amount = int.tryParse(_amount.text.trim());
+                  if (amount == null ||
+                      !validSimulatedDonationAmount(
+                        amount,
+                        listing.targetRupiah,
+                      )) {
+                    setState(
+                      () => _donationMessage =
+                          'Nominal atau kampanye tidak valid.',
+                    );
+                    return;
+                  }
+                  setState(() {
+                    _previewAmount = amount;
+                    _confirming = true;
+                    _donationMessage = null;
+                  });
+                },
+                child: const Text('Lanjut simulasi donasi'),
+              ),
+          ],
+          OutlinedButton(
+            onPressed: _donationBusy ? null : _checkDonation,
+            child: const Text('Segarkan status donasi'),
+          ),
+        ],
       ],
       OutlinedButton(
         onPressed: _loading ? null : _load,

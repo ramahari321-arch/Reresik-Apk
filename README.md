@@ -44,6 +44,13 @@ kampanye** memuat ulang daftar. Jika hasil publikasi belum pasti, pemilik
 memilih **Segarkan status publikasi** sebelum mencoba kembali. Donasi
 simulasi, progres dana, dan penarikan publikasi belum tersedia.
 
+Pada ringkasan kampanye aktif, donatur dapat memasukkan nominal Rp1 sampai
+target, melihat pratinjau, lalu menekan **Konfirmasi donasi simulasi**.
+Simulasi tercatat sekali per akun per kampanye; ulangi konfirmasi atau
+**Segarkan status donasi** untuk memeriksa hasil dari server. Tidak ada
+transfer, rekening, saldo, atau pembayaran nyata. Catatan simulasi hanya
+dapat dibaca akun donatur sendiri. Total progres dan Donasi Saya belum ada.
+
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**
 untuk memotret dan meminta pembacaan GPS baru. Tidak ada pilihan galeri atau

@@ -351,6 +351,23 @@ service cloud.firestore {
           getAfter(reportPath(request.resource.data.reportId)).data);
     }
 
+    match /fundraisingListings/{listingId}/simulatedDonations/{donorUid} {
+      allow get: if request.auth != null && request.auth.uid == donorUid
+        && validListingId(listingId);
+      allow create: if request.auth != null && request.auth.uid == donorUid
+        && validListingId(listingId)
+        && exists(fundraisingListingPath(listingId))
+        && get(fundraisingListingPath(listingId)).data.deadlineAt > request.time
+        && request.resource.data.keys().hasOnly(['uid', 'amountRupiah', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'amountRupiah', 'createdAt'])
+        && request.resource.data.uid == donorUid
+        && request.resource.data.amountRupiah is int
+        && request.resource.data.amountRupiah >= 1
+        && request.resource.data.amountRupiah <=
+          get(fundraisingListingPath(listingId)).data.targetRupiah
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /reports/{reportId}/cleanupReviews/{attemptId} {
       allow get: if validListingId(attemptId) && (ownsId(reportId) || isAdmin());
       allow create: if isAdmin() && reviewsCleanup(reportId, attemptId,
