@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,24 +25,30 @@ const _time = 'Waktu (HH:mm)';
 const _meetingPoint = 'Titik temu';
 const _quota = 'Kuota relawan (1–100)';
 
-SavedReport _report({WorkPartyAction? action, CleanupEvidence? evidence}) =>
-    SavedReport(
-      id: 'member_report',
-      category: 'Plastik',
-      volume: 'Kecil',
-      status: evidence != null
-          ? awaitingVerificationStatus
-          : action == null
-          ? reportedStatus
-          : actionInProgressStatus,
-      description: 'Botol plastik',
-      location: const ReportLocation(-7.12, 112.12, 12.5),
-      capturedAt: DateTime.utc(2026, 12, 15),
-      createdAt: DateTime.utc(2026, 12, 16),
-      photoPath: 'reports/member/member_report/before.jpg',
-      action: action,
-      cleanupEvidence: evidence,
-    );
+SavedReport _report({
+  WorkPartyAction? action,
+  CleanupEvidence? evidence,
+  ({String note, DateTime decidedAt})? rejection,
+}) => SavedReport(
+  id: 'member_report',
+  category: 'Plastik',
+  volume: 'Kecil',
+  status: rejection != null
+      ? cleanupRejectedStatus
+      : evidence != null
+      ? awaitingVerificationStatus
+      : action == null
+      ? reportedStatus
+      : actionInProgressStatus,
+  description: 'Botol plastik',
+  location: const ReportLocation(-7.12, 112.12, 12.5),
+  capturedAt: DateTime.utc(2026, 12, 15),
+  createdAt: DateTime.utc(2026, 12, 16),
+  photoPath: 'reports/member/member_report/before.jpg',
+  action: action,
+  cleanupEvidence: evidence,
+  cleanupRejection: rejection,
+);
 
 Future<FakeAuthService> _openApp(
   WidgetTester tester,
@@ -111,6 +118,50 @@ Future<void> _fillFuture(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Owner refresh reveals rejection and retains replacement draft', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final action = WorkPartyAction(
+      scheduledAt: now.subtract(const Duration(hours: 1)),
+      timeZone: WorkPartyTimeZone.wib,
+      meetingPoint: 'Balai warga',
+      volunteerQuota: 10,
+    );
+    final evidence = CleanupEvidence(
+      photoPath: 'after.jpg',
+      capturedAt: now,
+      submittedAt: now,
+      distanceMeters: 1,
+      accuracyMeters: 5,
+    );
+    var report = _report(action: action, evidence: evidence);
+    final repository = FakeReportRepository()
+      ..onPhoto = ((_, _) async => Uint8List(0))
+      ..onGet = ((_, _) async => report)
+      ..onList = ((_, _) async => ReportPage([report]));
+    final camera = FakeReportCamera();
+    await _openApp(tester, repository, camera: camera);
+    await _tap(tester, find.text('Aksi Saya'));
+    await _tap(tester, find.text('Plastik'));
+    report = _report(
+      action: action,
+      evidence: evidence,
+      rejection: (note: 'Sampah masih terlihat.', decidedAt: now),
+    );
+    await _tap(tester, find.text('Segarkan detail laporan'));
+    expect(
+      find.text('Catatan penolakan: Sampah masih terlihat.'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Ambil bukti pembersihan'));
+    final captured = await camera.session!.takePhoto();
+    camera.session!.onCapture = () async => ReportPhoto(captured.jpeg, now);
+    await _tap(tester, find.text('Ambil foto sesudah'));
+    expect(find.text('Kirim bukti pembersihan'), findsOneWidget);
+    await _tap(tester, find.text('Segarkan detail laporan'));
+    expect(find.text('Kirim bukti pembersihan'), findsOneWidget);
+  });
   for (final deferCamera in [false, true]) {
     testWidgets(
       'Evidence keeps no preview when ${deferCamera ? 'camera' : 'preflight'} completes inactive',

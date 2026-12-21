@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:image/image.dart' show JpegDecoder;
 import 'package:material_ui/material_ui.dart';
 
 import '../sharing/report_sharing_section.dart';
 import '../sharing/work_party_enrollment.dart';
+import 'decode_report_photo.dart';
 import 'report.dart';
+import 'report_photo_client.dart';
 import 'report_cleanup_section.dart';
 import 'report_work_party_section.dart';
 
@@ -38,6 +39,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   SavedReport? _report;
   bool _loading = false;
   String? _error;
+  int _reportRevision = 0;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
 
   Future<void> _loadReport() async {
     if (_loading) return;
+    final revision = _reportRevision;
     setState(() {
       _loading = true;
       _error = null;
@@ -57,10 +60,15 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         widget.reportId,
       );
       if (!mounted) return;
+      if (revision != _reportRevision) {
+        setState(() => _loading = false);
+        return;
+      }
+      if (report?.action != null) {
+        widget.cleanupAttempt?.call().observeReport(report!);
+      }
       setState(() {
-        _report = report?.action == null
-            ? report
-            : widget.cleanupAttempt?.call().result?.report ?? report;
+        _report = report;
         _loading = false;
         if (report == null) _error = 'Laporan tidak ditemukan.';
       });
@@ -71,6 +79,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         _error = 'Detail laporan tidak dapat dimuat.';
       });
     }
+  }
+
+  void _acceptUpdate(SavedReport report) {
+    setState(() {
+      _reportRevision++;
+      _report = report;
+    });
   }
 
   @override
@@ -102,6 +117,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             ),
             const SizedBox(height: 8),
             Text('Status: ${report.status}'),
+            if (report.action != null && _error == null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  onPressed: _loading ? null : _loadReport,
+                  child: const Text('Segarkan detail laporan'),
+                ),
+              ),
             Text('Volume: ${report.volume}'),
             Text('Dikirim: ${formatReportDate(context, report.createdAt)}'),
             Text('Waktu foto: ${formatReportDate(context, report.capturedAt)}'),
@@ -117,11 +140,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               report: report,
               uid: widget.uid,
               repository: widget.repository,
-              onReport: (updated) => setState(() => _report = updated),
+              onReport: _acceptUpdate,
             ),
-            if (widget.sharing != null &&
-                (report.status == actionInProgressStatus ||
-                    report.status == awaitingVerificationStatus))
+            if (widget.sharing != null)
               if (report.action case final action?) ...[
                 const SizedBox(height: 8),
                 ReportSharingSection(
@@ -134,11 +155,15 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             if (widget.evidenceServices case final services?
                 when report.action != null && widget.cleanupAttempt != null)
               ReportCleanupSection(
+                key: ValueKey((
+                  report.status,
+                  report.cleanupEvidence?.photoPath,
+                )),
                 report: report,
                 uid: widget.uid,
                 services: services,
                 attempt: widget.cleanupAttempt!(),
-                onReport: (updated) => setState(() => _report = updated),
+                onReport: _acceptUpdate,
               ),
             if (report.cleanupEvidence case final evidence?)
               _PrivateReportPhoto(
@@ -180,7 +205,7 @@ class _PrivateReportPhoto extends StatefulWidget {
 
 class _PrivateReportPhotoState extends State<_PrivateReportPhoto> {
   bool _loading = false;
-  bool _failed = false;
+  String? _photoError;
   ui.Image? _photo;
 
   @override
@@ -199,48 +224,28 @@ class _PrivateReportPhotoState extends State<_PrivateReportPhoto> {
     if (_loading) return;
     setState(() {
       _loading = true;
-      _failed = false;
+      _photoError = null;
     });
     try {
       final bytes = await widget.load();
       if (!mounted) return;
-      final photo = await _decodePhoto(bytes);
+      final photo = await decodeReportPhoto(bytes);
       if (!mounted) {
         photo.dispose();
         return;
       }
       setState(() => _photo = photo);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+    } catch (error) {
+      if (mounted) {
+        final name = widget.name;
+        setState(() {
+          _photoError = error is ReportPhotoUnavailable
+              ? error.message
+              : '${name[0].toUpperCase()}${name.substring(1)} tidak dapat dimuat.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<ui.Image> _decodePhoto(Uint8List bytes) async {
-    const invalid = ReportFailure('Foto laporan tidak valid.');
-    if (bytes.length < 4 ||
-        bytes.length > reportPhotoByteLimit ||
-        bytes[0] != 0xff ||
-        bytes[1] != 0xd8 ||
-        bytes[bytes.length - 2] != 0xff ||
-        bytes.last != 0xd9) {
-      throw invalid;
-    }
-    // Read dimensions before allocating pixels; encoded ImageDescriptor size
-    // getters are unavailable on Flutter web.
-    final dimensions = JpegDecoder().startDecode(bytes);
-    if (dimensions == null ||
-        dimensions.width > reportPhotoMaxDimension ||
-        dimensions.height > reportPhotoMaxDimension) {
-      throw invalid;
-    }
-    final codec = await ui.instantiateImageCodec(bytes);
-    try {
-      // Keep the decoded image local to this detail instead of ImageCache.
-      return (await codec.getNextFrame()).image;
-    } finally {
-      codec.dispose();
     }
   }
 
@@ -249,17 +254,12 @@ class _PrivateReportPhotoState extends State<_PrivateReportPhoto> {
     if (_loading) {
       return LinearProgressIndicator(semanticsLabel: 'Memuat ${widget.name}');
     }
-    if (_failed) {
+    if (_photoError case final error?) {
       final name = widget.name;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              '${name[0].toUpperCase()}${name.substring(1)} tidak dapat dimuat.',
-            ),
-          ),
+          Semantics(liveRegion: true, child: Text(error)),
           OutlinedButton(
             onPressed: _load,
             child: Text(

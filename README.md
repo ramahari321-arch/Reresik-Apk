@@ -103,19 +103,23 @@ flutter pub get
 npx --yes firebase-tools@15.40.0 emulators:start --only auth,firestore,storage --project demo-reresik
 ```
 
-Biarkan emulator menyala. Buka terminal kedua:
+Biarkan emulator menyala. Jalankan layanan foto lokal sesuai
+[`photo_service/README.md`](photo_service/README.md) dengan proyek `demo-reresik`.
+Lalu jalankan Flutter:
 
 ```sh
-flutter run -d chrome --web-port=7357 --dart-define=RERESIK_AUTH_EMULATOR=true
+flutter run -d chrome --web-port=8085 --dart-define=RERESIK_AUTH_EMULATOR=true
 ```
 
 Jika `CHROME_EXECUTABLE` mengarah ke Brave, target `chrome` membuka Brave.
-Alternatifnya, pakai `-d web-server`, lalu buka `http://localhost:7357` di Brave.
+Alternatifnya, pakai `-d web-server`, lalu buka `http://localhost:8085` di Brave.
 Kamera dan lokasi web memerlukan izin browser dan origin aman (HTTPS atau
 localhost). Untuk Android Emulator, gunakan ID
-perangkat dari `flutter devices` dan hapus `--web-port=7357`. Setel kamera dan
+perangkat dari `flutter devices` dan hapus `--web-port=8085`. Setel kamera dan
 lokasi perangkat virtual bila perlu. Mode khusus debug ini memakai Auth `9099`,
-Firestore `8080`, Storage `9199`, dan bucket lokal `demo-reresik.appspot.com`.
+Firestore `8080`, dan Storage `9199`. Flutter mengakses layanan foto pada
+`127.0.0.1:5100` (web) atau `10.0.2.2:5100` (Android Emulator). Jika port
+layanan diubah, samakan `--dart-define=RERESIK_PHOTO_PORT=<port>`.
 Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
 
 ## Sambungkan ke Firebase cloud
@@ -134,23 +138,17 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    ```
 
     Opsional untuk web: `FIREBASE_AUTH_DOMAIN` jika berbeda dari `<projectId>.firebaseapp.com`.
-4. Untuk **Lapor**, buat database Cloud Firestore `(default)` dan aktifkan Cloud
-   Storage for Firebase. Cloud Storage memerlukan paket Blaze. Tambahkan
-   `FIREBASE_STORAGE_BUCKET` ke `firebase.local.json` dengan nama bucket nyata
-   dari Firebase Console, misalnya `PROYEK.firebasestorage.app` atau
-   `PROYEK.appspot.com` untuk bucket lama. Tanpa nilai ini, Auth dan penjelajahan
-   aksi terbuka tetap tersedia jika Firestore aktif. Lapor menampilkan petunjuk
-   konfigurasi.
+4. Gunakan Cloud Firestore `(default)` untuk fitur berbasis dokumen. Layanan
+   foto hanya diaktifkan pada emulator debug. Di mode cloud, unggah dan baca
+   foto serta verifikasi admin gagal dengan pesan konfigurasi; aplikasi tidak
+   memakai Storage SDK sebagai cadangan.
 5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
    Kerja bakti memerlukan `firestore.rules` yang mengizinkan transisi status
     dan berbagi satu kali, pembukaan pendaftaran, dan gabung. Emulator memakai
     aturan dari `firebase.json`.
    Terbitkan juga `firestore.indexes.json` lewat Firebase CLI dan tunggu sampai
-   indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Untuk detail
-   foto di web, [konfigurasikan CORS bucket](https://firebase.google.com/docs/storage/web/download-files#cors_configuration)
-   untuk mengizinkan `GET` dari origin aplikasi yang digunakan. Contoh origin
-   uji lokal: `http://localhost:7357`. Tidak ada pengaktifan tagihan atau
-   deployment otomatis.
+    indeks koleksi `reports` (`uid` ASC, `createdAt` DESC) aktif. Tidak ada
+    pengaktifan tagihan atau deployment otomatis.
 6. Jalankan `flutter run --dart-define-from-file=../firebase.local.json`. Untuk target web, tambahkan `-d chrome`. Untuk APK nanti, gunakan `flutter build apk --dart-define-from-file=../firebase.local.json` dengan konfigurasi **Android**, tanpa flag emulator.
 
 ## Data laporan
@@ -171,13 +169,15 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   koordinat, akurasi, kategori, volume, deskripsi (maksimal 500 karakter dan
   2000 byte UTF-8), waktu foto dari perangkat, waktu server, dan status
   `Dilaporkan`. Kamera, koordinat, dan waktu foto adalah masukan pengguna,
-  bukan bukti terverifikasi. Aturan Storage memeriksa ukuran dan tipe metadata,
-  bukan isi byte JPEG. Firestore tidak memeriksa keberadaan foto di Storage.
+  bukan bukti terverifikasi. Firestore tidak memeriksa keberadaan foto di Storage.
 - Aturan menolak akses lain secara default. Kueri daftar harus membatasi UID ke
   akun yang masuk dan menyertakan limit 1–21 (satu hasil tambahan untuk
-  mengecek halaman berikutnya). Detail foto memakai pembacaan SDK yang
-  terautentikasi (`getBytes` di web, `getData` di Android), maksimal 1 MiB,
-  tanpa mengambil URL unduhan bertoken.
+  mengecek halaman berikutnya). Unggah dan baca foto memakai HTTP ke layanan
+  foto, dengan ID token Firebase di header `Authorization` dan JPEG maksimal
+  1 MiB. Endpoint `GET`/`PUT` memakai `/v1/reports/{uid}/{reportId}/before`
+  atau `/v1/reports/{uid}/{reportId}/after/{attemptId}`. `reportId` berbentuk
+  `{uid}_{20 alfanumerik}`. Endpoint tidak menerima jalur Storage atau URL
+  unduhan.
   Klien tidak dapat menimpa foto. ID berawalan UID agar
   transaksi bisa membaca dokumen yang belum ada untuk ID milik akun tersebut
   tanpa membuka data akun lain.
@@ -196,7 +196,7 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   Aksi yang tersimpan tidak dapat diubah atau ditambahkan lagi. Pengiriman
   ulang laporan yang sama tidak mengubah aksi atau statusnya.
 - Bukti pembersihan hanya bisa dikirim pemilik aksi `kerja_bakti` yang masih
-  `Aksi Berjalan`, setelah `scheduledAt` tiba menurut waktu server. Pembacaan
+  `Aksi Berjalan` atau `Bukti Ditolak`, setelah `scheduledAt` tiba menurut waktu server. Pembacaan
   GPS harus segar dan waktu fix berada dalam ±20 detik dari waktu rana.
   Aplikasi menghitung jarak Haversine ke titik laporan tersimpan dan memakai
   jarak mentah untuk ambang 50 m, sebelum pembulatan tampilan.
@@ -206,20 +206,46 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
   waktu server; `capturedAt` harus antara jadwal dan waktu server +5 menit.
   Koordinat GPS bukti, EXIF, dan URL unduhan tidak disimpan oleh aplikasi.
 - JPEG bukti privat berada di `reports/{uid}/{reportId}/evidence/{attemptId}/after.jpg`
-  (ID percobaan 20 karakter alfanumerik). Storage mengizinkan get dan create
-  oleh pemilik; create mengecek tipe dan ukuran metadata serta status, jenis,
-  dan jadwal laporan melalui Firestore. Percobaan ulang membaca JPEG secara
-  terautentikasi dengan batas ukuran dan membandingkan byte sebelum memakai
-  blob yang sudah ada. Transaksi hanya berjalan dengan satu percobaan SDK;
+  (ID percobaan 20 karakter alfanumerik). Layanan foto memeriksa pemilik,
+  status, jenis, dan jadwal. `PUT` awal maupun bukti hanya membuat objek baru
+  atau menerima percobaan ulang dengan byte identik. Transaksi Firestore
+  hanya berjalan dengan satu percobaan SDK;
   hasil diperiksa lewat snapshot server tanpa cache atau penulisan tertunda.
   Jika dua percobaan bersaing, hanya satu yang tercatat pada laporan; blob
   yang tidak tercatat bisa tersisa dan klien tidak bisa menghapusnya.
-- Firestore tidak dapat memastikan blob bukti ada, dan Storage hanya mengecek
-  tipe metadata, bukan isi JPEG. Kamera, waktu rana, pembacaan GPS, jarak, dan
-  akurasi berasal dari klien dan tidak teratestasi. Status `Menunggu Verifikasi`
-  belum berarti bukti disetujui; pemeriksaan admin belum tersedia. Ringkasan
-  publik dan undangan tetap berisi tiga field sebelumnya, tanpa status atau
+- **Admin** tersedia hanya jika token Firebase Auth memuat custom claim boolean
+  `admin: true`. Aplikasi menyegarkan token saat membuka antrean dan menutup
+   akses saat sesi berubah atau klaim belum dikonfirmasi ulang. Penolakan
+   baca foto memicu cek klaim dan muat ulang antrean jika akses masih sah.
+   Layanan foto memeriksa klaim akun terbaru pada setiap permintaan.
+  Antrean hanya berisi `Menunggu Verifikasi`, urut `cleanupEvidence.submittedAt`
+  lalu ID dokumen, 20 hasil per halaman dan satu penanda halaman berikutnya.
+- Admin tidak dapat menilai laporan sendiri. Foto sebelum dan foto sesudah
+  percobaan aktif dibaca lewat layanan foto terautentikasi tanpa URL unduhan.
+  **Setujui** butuh kedua JPEG berhasil didekode dan konfirmasi eksplisit.
+  **Tolak** tetap tersedia jika foto rusak atau tidak ada dan memerlukan catatan
+  setelah trim (maksimal 500 unit UTF-16 dan 2.000 byte UTF-8).
+- Keputusan satu transaksi hanya mengubah status ke `Selesai` atau
+  `Bukti Ditolak`, sekaligus membuat `reports/{reportId}/cleanupReviews/{attemptId}`
+  dengan `evidence` (salinan persis), `decision` (`approved`/`rejected`), `note`,
+  `adminUid`, dan `decidedAt` (waktu server). Riwayat tidak bisa didaftar,
+  diedit, atau dihapus. Pemilik dan admin dapat membaca dokumen berdasarkan ID
+  persis. Jika respons hilang, aplikasi mengunci keputusan dan catatan untuk
+  retry, lalu mencocokkannya dengan dokumen server untuk percobaan itu.
+- Pemilik melihat catatan penolakan di detail laporan. Ambil foto dan GPS baru
+  dengan ID percobaan yang belum dipakai dan waktu rana minimal `decidedAt`.
+  Mengirim ulang hanya mengganti bukti aktif; JPEG dan keputusan lama tetap ada.
+  Retry bukti yang sudah pernah tercatat tidak mengembalikan status atau foto lama.
+- Storage Rules menolak semua akses klien langsung ke `reports/` termasuk
+  pembacaan metadata, unduhan, pembuatan, perubahan, dan penghapusan.
+  Pemeriksaan dekode pada aplikasi tidak dapat dipaksakan oleh
+  Firestore terhadap penulisan langsung oleh admin. Kamera, waktu rana, GPS,
+  jarak, dan akurasi dari klien tidak teratestasi. URL unduhan lama yang
+  mungkin sudah beredar tidak dicabut oleh fitur ini.
+- Ringkasan publik dan undangan tetap berisi tiga field, tanpa status atau
   data bukti. Jadwal yang telah tiba menutup publikasi, undangan, dan gabung baru.
+  Pemilik tetap dapat menarik publikasi dan peserta tetap dapat melihat jadwal
+  serta titik temu setelah penolakan atau persetujuan.
 - Berbagi aksi menambahkan `listingId` sekali ke laporan privat. Transaksi yang
   sama membuat `workPartyListings/{id}` dengan tepat tiga kolom: `scheduledAt`
   (timestamp persis dari aksi privat), `timeZone` (zona waktu aksi privat), dan

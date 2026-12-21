@@ -38,6 +38,8 @@ class ReresikShell extends StatefulWidget {
     this.reports,
     required this.listings,
     this.enrollments,
+    this.onOpenAdmin,
+    this.onRetryAdmin,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -47,6 +49,8 @@ class ReresikShell extends StatefulWidget {
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
+  final VoidCallback? onOpenAdmin;
+  final VoidCallback? onRetryAdmin;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -139,6 +143,18 @@ class _ReresikShellState extends State<ReresikShell> {
       },
       child: Scaffold(
         appBar: AppBar(
+          actions: [
+            if (widget.onRetryAdmin != null)
+              TextButton(
+                onPressed: widget.onRetryAdmin,
+                child: const Text('Coba cek akses admin'),
+              ),
+            if (widget.onOpenAdmin != null)
+              TextButton(
+                onPressed: widget.onOpenAdmin,
+                child: const Text('Admin'),
+              ),
+          ],
           title: Text(
             showingDetail
                 ? 'Detail laporan'

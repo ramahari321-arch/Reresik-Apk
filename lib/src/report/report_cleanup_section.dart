@@ -22,22 +22,19 @@ class CleanupEvidenceAttempt extends ChangeNotifier {
     notifyListeners();
   }
 
-  void restoreReceipt(String uid, SavedReport report) {
-    final receipt = report.cleanupEvidence;
-    final review = draft;
-    if (receipt == null || review == null || submitting) return;
-    final conflict =
-        receipt.photoPath !=
-            cleanupEvidencePhotoPath(uid, report.id, review.attemptId) ||
-        !receipt.capturedAt.isAtSameMomentAs(review.photo.capturedAt) ||
-        receipt.distanceMeters != review.distanceMeters ||
-        receipt.accuracyMeters != review.accuracyMeters;
-    _accept((report: report, conflict: conflict));
+  void observeReport(SavedReport report) {
+    if (submitting) return;
+    result = null;
+    if (!attempted &&
+        draft?.replacesPhotoPath != report.cleanupEvidence?.photoPath) {
+      draft = null;
+    }
   }
 
   void _accept(CleanupEvidenceResult confirmed) {
     result = confirmed;
     draft = null;
+    attempted = false;
     message = confirmed.conflict
         ? 'Bukti lain sudah diterima. Bukti yang tersimpan ditampilkan.'
         : 'Bukti pembersihan dikirim.';
@@ -55,7 +52,8 @@ class CleanupEvidenceAttempt extends ChangeNotifier {
     message = null;
     notifyListeners();
     try {
-      _accept(await repository.submitCleanupEvidence(uid, id, review));
+      final confirmed = await repository.submitCleanupEvidence(uid, id, review);
+      if (!_disposed) _accept(confirmed);
     } on CleanupEvidenceRejection catch (error) {
       attempted = false;
       message = error.message;
@@ -114,7 +112,6 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _attempt.restoreReceipt(widget.uid, widget.report);
     _attempt.addListener(_onAttempt);
     _watchSchedule();
   }
@@ -139,7 +136,10 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
   }
 
   void _onAttempt() {
-    if (_attempt.result case final result?) widget.onReport(result.report);
+    if (_attempt.result case final result?) {
+      _attempt.result = null;
+      widget.onReport(result.report);
+    }
     setState(() {});
   }
 
@@ -229,6 +229,10 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
         Future.sync(widget.services.locator.locateFix),
       ).wait;
       if (!mounted || _capturing != camera) return;
+      if (widget.report.cleanupRejection case final rejection?
+          when photo.capturedAt.isBefore(rejection.decidedAt)) {
+        throw const ReportFailure('Ambil foto baru setelah bukti ditolak.');
+      }
       if (!fix.location.isValid ||
           fix.fixedAt.difference(photo.capturedAt).abs() >
               cleanupEvidenceFixWindow) {
@@ -251,6 +255,7 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
           photo: photo,
           distanceMeters: meters,
           accuracyMeters: fix.location.accuracy,
+          replacesPhotoPath: widget.report.cleanupEvidence?.photoPath,
         ),
       );
     } on ParallelWaitError catch (error) {
@@ -283,6 +288,8 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
   Widget build(BuildContext context) {
     final evidence = widget.report.cleanupEvidence;
     final draft = _attempt.draft;
+    final rejection = widget.report.cleanupRejection;
+    final canCapture = evidence == null || rejection != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -295,6 +302,7 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
           Semantics(liveRegion: true, child: Text(message)),
         if (_error case final error?)
           Semantics(liveRegion: true, child: Text(error)),
+        if (rejection != null) Text('Catatan penolakan: ${rejection.note}'),
         if (evidence != null) ...[
           ..._distance(evidence.distanceMeters, evidence.accuracyMeters),
           Text(
@@ -303,7 +311,8 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
           Text(
             'Bukti dikirim: ${formatReportDate(context, evidence.submittedAt)}',
           ),
-        ] else if (_attempt.submitting || _cancelOpen != null || _pairing)
+        ],
+        if (_attempt.submitting || _cancelOpen != null || _pairing)
           LinearProgressIndicator(
             semanticsLabel: _attempt.submitting
                 ? 'Mengonfirmasi bukti di server'
@@ -311,7 +320,7 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
                 ? 'Mengambil foto dan GPS'
                 : 'Membuka kamera',
           )
-        else if (draft != null) ...[
+        else if (draft != null && (canCapture || _attempt.attempted)) ...[
           Image.memory(
             draft.photo.jpeg,
             height: 180,
@@ -336,7 +345,9 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
               onPressed: () => _attempt.review(null),
               child: const Text('Ambil ulang bukti'),
             ),
-        ] else if (_camera case final camera?) ...[
+        ] else if (!canCapture)
+          const SizedBox.shrink()
+        else if (_camera case final camera?) ...[
           SizedBox(height: 210, child: Center(child: camera.preview())),
           FilledButton(
             onPressed: _capture,

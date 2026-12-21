@@ -19,6 +19,12 @@ abstract interface class AuthService {
   Future<void> signOut();
 }
 
+abstract interface class AdminAuth {
+  Stream<String?> get tokenUsers;
+  String? get currentUid;
+  Future<bool> hasAdminClaim(String uid, {bool refresh = false});
+}
+
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
 
@@ -29,10 +35,26 @@ class ProfileUpdateFailure implements Exception {
   const ProfileUpdateFailure();
 }
 
-class FirebaseAuthService implements AuthService {
+class FirebaseAuthService implements AuthService, AdminAuth {
   FirebaseAuthService(this._auth);
 
   final FirebaseAuth _auth;
+
+  @override
+  Stream<String?> get tokenUsers =>
+      _auth.idTokenChanges().map((user) => user?.uid);
+
+  @override
+  String? get currentUid => _auth.currentUser?.uid;
+
+  @override
+  Future<bool> hasAdminClaim(String uid, {bool refresh = false}) async {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) return false;
+    final token = await user.getIdTokenResult(refresh);
+    final claim = token.claims?['admin'];
+    return currentUid == uid && claim is bool && claim;
+  }
 
   @override
   Stream<ReresikUser?> get users => _auth.userChanges().map(

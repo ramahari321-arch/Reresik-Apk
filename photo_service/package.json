@@ -1,0 +1,8 @@
+{
+  "name": "reresik-photo-service",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "dependencies": { "firebase-admin": "^13.0.0" },
+  "engines": { "node": ">=20" }
+}

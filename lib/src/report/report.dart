@@ -12,6 +12,8 @@ const reportDescriptionByteLimit = 2000;
 const reportedStatus = 'Dilaporkan';
 const actionInProgressStatus = 'Aksi Berjalan';
 const awaitingVerificationStatus = 'Menunggu Verifikasi';
+const cleanupRejectedStatus = 'Bukti Ditolak';
+const cleanupCompletedStatus = 'Selesai';
 
 enum WasteCategory {
   organic('Organik'),
@@ -93,6 +95,7 @@ class SavedReport {
     required this.photoPath,
     this.action,
     this.cleanupEvidence,
+    this.cleanupRejection,
   });
 
   final String id;
@@ -106,6 +109,7 @@ class SavedReport {
   final String? photoPath;
   final WorkPartyAction? action;
   final CleanupEvidence? cleanupEvidence;
+  final ({String note, DateTime decidedAt})? cleanupRejection;
 }
 
 const cleanupEvidenceFixWindow = Duration(seconds: 20);
@@ -121,18 +125,30 @@ String cleanupEvidencePhotoPath(String uid, String reportId, String attemptId) {
   return 'reports/$uid/$reportId/evidence/$attemptId/after.jpg';
 }
 
+String cleanupAttemptId(String uid, String reportId, String? path) {
+  final parts = path?.split('/');
+  if (parts == null ||
+      parts.length != 6 ||
+      path != cleanupEvidencePhotoPath(uid, reportId, parts[4])) {
+    throw const ReportFailure('Foto bukti tidak valid.');
+  }
+  return parts[4];
+}
+
 class CleanupEvidenceDraft {
   const CleanupEvidenceDraft({
     required this.attemptId,
     required this.photo,
     required this.distanceMeters,
     required this.accuracyMeters,
+    this.replacesPhotoPath,
   });
 
   final String attemptId;
   final ReportPhoto photo;
   final double distanceMeters;
   final double accuracyMeters;
+  final String? replacesPhotoPath;
 }
 
 class CleanupEvidence {

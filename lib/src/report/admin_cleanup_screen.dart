@@ -1,0 +1,414 @@
+import 'dart:ui' as ui;
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'cleanup_review.dart';
+import 'decode_report_photo.dart';
+import 'report.dart';
+import 'report_photo_client.dart';
+
+class AdminCleanupScreen extends StatefulWidget {
+  const AdminCleanupScreen({
+    super.key,
+    required this.uid,
+    required this.reviews,
+    required this.isCurrent,
+    required this.onClose,
+    required this.onDenied,
+    required this.pendingDecision,
+    required this.onPendingDecision,
+  });
+
+  final String uid;
+  final CleanupReviewRepository reviews;
+  final bool Function() isCurrent;
+  final VoidCallback onClose;
+  final void Function({required bool reloadQueue}) onDenied;
+  final ({PendingCleanup item, CleanupReviewIntent intent})? pendingDecision;
+  final ValueChanged<({PendingCleanup item, CleanupReviewIntent intent})?>
+  onPendingDecision;
+
+  @override
+  State<AdminCleanupScreen> createState() => _AdminCleanupScreenState();
+}
+
+class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
+  final _items = <String, PendingCleanup>{};
+  final _note = TextEditingController();
+  ReportCursor? _next;
+  PendingCleanup? _selected;
+  CleanupReviewIntent? _intent;
+  ui.Image? _before;
+  ui.Image? _after;
+  bool _busy = false;
+  bool _confirm = false;
+  String? _error;
+  String? _notice;
+
+  bool get _current => mounted && widget.isCurrent();
+  bool get _photosReady => _before != null && _after != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pendingDecision case final pending?) {
+      _selected = pending.item;
+      _intent = pending.intent;
+      _error = 'Hasil belum dikonfirmasi. Coba ulang keputusan yang sama.';
+    } else {
+      _loadQueue(reset: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _before?.dispose();
+    _after?.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _handleError(Object error, String fallback, {bool reloadQueue = false}) {
+    if (!_current) return;
+    if (error is ReportPhotoAccessDenied ||
+        error is FirebaseException &&
+            const {
+              'permission-denied',
+              'unauthorized',
+              'unauthenticated',
+            }.contains(error.code)) {
+      widget.onDenied(reloadQueue: reloadQueue);
+      return;
+    }
+    setState(() => _error = error is ReportFailure ? error.message : fallback);
+  }
+
+  Future<void> _loadQueue({required bool reset}) async {
+    if (!_current || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      if (reset) {
+        _items.clear();
+        _next = null;
+      }
+    });
+    try {
+      final page = await widget.reviews.listPendingCleanup(after: _next);
+      if (!_current) return;
+      setState(() {
+        for (final item in page.items) {
+          _items[item.report.id] = item;
+        }
+        _next = page.next;
+      });
+    } catch (error) {
+      _handleError(error, 'Antrean tidak dapat dimuat.');
+    } finally {
+      if (_current) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _open(PendingCleanup queued) async {
+    if (!_current || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    var stale = false;
+    try {
+      final item = await widget.reviews.getPendingCleanup(queued.report.id);
+      if (!_current) return;
+      if (item == null ||
+          item.report.cleanupEvidence?.photoPath !=
+              queued.report.cleanupEvidence?.photoPath) {
+        stale = true;
+      } else {
+        setState(() => _selected = item);
+        if (item.ownerUid != widget.uid) await _loadPhotos(item);
+      }
+    } catch (error) {
+      _handleError(
+        error,
+        'Detail bukti tidak dapat dimuat.',
+        reloadQueue: true,
+      );
+    } finally {
+      if (_current) setState(() => _busy = false);
+    }
+    if (stale && _current) {
+      setState(
+        () => _notice =
+            'Percobaan bukti berubah. Pilih bukti dari antrean terbaru.',
+      );
+      await _loadQueue(reset: true);
+    }
+  }
+
+  Future<void> _loadPhotos(PendingCleanup item) async {
+    Future<void> load({required bool after}) async {
+      if (after ? _after != null : _before != null) return;
+      try {
+        final bytes = await widget.reviews.loadReviewPhoto(
+          widget.uid,
+          item,
+          after: after,
+          isCurrent: () => _current && _selected == item,
+        );
+        if (!_current || _selected != item) return;
+        final image = await decodeReportPhoto(bytes);
+        if (!_current || _selected != item) {
+          image.dispose();
+          return;
+        }
+        setState(() {
+          if (after) {
+            _after = image;
+          } else {
+            _before = image;
+          }
+        });
+      } catch (error) {
+        _handleError(error, 'Foto tidak dapat dimuat.', reloadQueue: true);
+      }
+    }
+
+    await Future.wait([load(after: false), load(after: true)]);
+  }
+
+  Future<void> _retryPhotos() async {
+    final item = _selected;
+    if (!_current || _busy || item == null || _intent != null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    await _loadPhotos(item);
+    if (_current) setState(() => _busy = false);
+  }
+
+  void _backToQueue() {
+    setState(() {
+      _selected = null;
+      _error = null;
+      _intent = null;
+      _confirm = false;
+      _note.clear();
+      _before?.dispose();
+      _before = null;
+      _after?.dispose();
+      _after = null;
+    });
+  }
+
+  Future<void> _decide([CleanupDecision? decision]) async {
+    final item = _selected;
+    if (!_current || _busy || item == null || item.ownerUid == widget.uid) {
+      return;
+    }
+    if (_intent == null) {
+      if (decision == null ||
+          (decision == CleanupDecision.approved &&
+              (!_photosReady || !_confirm))) {
+        return;
+      }
+      try {
+        _intent = CleanupReviewIntent(
+          decision,
+          decision == CleanupDecision.approved ? '' : _note.text,
+        );
+      } on ReportFailure catch (error) {
+        _handleError(error, error.message);
+        return;
+      }
+    }
+    widget.onPendingDecision((item: item, intent: _intent!));
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final accepted = await widget.reviews.decideCleanup(
+        widget.uid,
+        item,
+        _intent!,
+        isCurrent: () => _current,
+      );
+      if (!_current) return;
+      widget.onPendingDecision(null);
+      _backToQueue();
+      setState(
+        () => _notice = accepted
+            ? 'Keputusan dikonfirmasi.'
+            : 'Bukti sudah berubah atau dinilai.',
+      );
+    } catch (error) {
+      _handleError(
+        error,
+        'Hasil belum dikonfirmasi. Coba ulang keputusan yang sama.',
+      );
+    } finally {
+      if (_current) setState(() => _busy = false);
+    }
+    if (_current && _selected == null) await _loadQueue(reset: true);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _current && _intent == null) widget.onClose();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Verifikasi pembersihan'),
+        leading: IconButton(
+          tooltip: 'Kembali',
+          icon: const BackButtonIcon(),
+          onPressed: _intent != null
+              ? null
+              : _selected == null
+              ? widget.onClose
+              : _busy
+              ? null
+              : _backToQueue,
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_error case final error?)
+              Semantics(liveRegion: true, child: Text(error)),
+            if (_notice case final notice?)
+              Semantics(liveRegion: true, child: Text(notice)),
+            if (_selected case final item?)
+              ..._detail(context, item)
+            else ...[
+              OutlinedButton(
+                onPressed: _busy ? null : () => _loadQueue(reset: true),
+                child: const Text('Muat ulang antrean'),
+              ),
+              if (!_busy && _items.isEmpty && _error == null)
+                const Text('Tidak ada bukti menunggu verifikasi.'),
+              for (final item in _items.values)
+                ListTile(
+                  title: Text(
+                    '${item.report.category} · ${item.report.volume}',
+                  ),
+                  subtitle: Text(
+                    formatReportDate(
+                      context,
+                      item.report.cleanupEvidence!.submittedAt,
+                    ),
+                  ),
+                  onTap: _busy ? null : () => _open(item),
+                ),
+              if (_next != null)
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _loadQueue(reset: false),
+                  child: const Text('Muat lebih banyak'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _detail(BuildContext context, PendingCleanup item) {
+    final evidence = item.report.cleanupEvidence!;
+    return [
+      Text(
+        '${item.report.category} · ${item.report.volume}',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      Text(item.report.description),
+      Text('Bukti dikirim: ${formatReportDate(context, evidence.submittedAt)}'),
+      Text(
+        'Jarak menurut perangkat: ${evidence.distanceMeters.toStringAsFixed(1)} m',
+      ),
+      Text(
+        'Akurasi GPS menurut perangkat: ±${evidence.accuracyMeters.toStringAsFixed(1)} m',
+      ),
+      if (evidence.distanceMeters > cleanupEvidenceSuitableDistance)
+        const Text('Jarak di luar batas (>50 m).'),
+      _photo('Foto sebelum', _before),
+      _photo('Foto sesudah', _after),
+      if (!_busy &&
+          !_photosReady &&
+          _intent == null &&
+          item.ownerUid != widget.uid) ...[
+        if (_before == null)
+          const Text('Mengirim ulang bukti tidak mengganti foto sebelum.'),
+        OutlinedButton(
+          onPressed: _retryPhotos,
+          child: const Text('Coba muat foto lagi'),
+        ),
+      ],
+      if (item.ownerUid == widget.uid)
+        const Text('Admin tidak dapat menilai laporan sendiri.')
+      else if (_intent case final intent?) ...[
+        Text(
+          intent.decision == CleanupDecision.approved
+              ? 'Keputusan: Setujui'
+              : 'Keputusan: Tolak — ${intent.note}',
+        ),
+        if (!_busy)
+          FilledButton(
+            onPressed: _decide,
+            child: const Text('Coba ulang keputusan'),
+          ),
+      ] else ...[
+        if (_confirm) ...[
+          const Text('Konfirmasi persetujuan bukti ini?'),
+          FilledButton(
+            onPressed: !_busy && _photosReady
+                ? () => _decide(CleanupDecision.approved)
+                : null,
+            child: const Text('Konfirmasi persetujuan'),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _confirm = false),
+            child: const Text('Batal'),
+          ),
+        ] else ...[
+          FilledButton(
+            onPressed: !_busy && _photosReady
+                ? () => setState(() => _confirm = true)
+                : null,
+            child: const Text('Setujui'),
+          ),
+          TextField(
+            controller: _note,
+            enabled: !_busy,
+            decoration: const InputDecoration(labelText: 'Catatan penolakan'),
+            maxLines: 3,
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _decide(CleanupDecision.rejected),
+            child: const Text('Tolak'),
+          ),
+        ],
+      ],
+    ];
+  }
+
+  Widget _photo(String label, ui.Image? image) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label),
+      if (image != null)
+        Semantics(
+          image: true,
+          label: label,
+          child: RawImage(image: image, height: 200, fit: BoxFit.contain),
+        )
+      else if (!_busy)
+        const Text('Foto belum tersedia.'),
+    ],
+  );
+}

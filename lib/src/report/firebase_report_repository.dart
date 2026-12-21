@@ -1,25 +1,148 @@
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 
-import 'read_report_photo_native.dart'
-    if (dart.library.js_interop) 'read_report_photo_web.dart';
+import 'cleanup_review.dart';
 import 'report.dart';
+import 'report_photo_client.dart';
 import 'work_party_action.dart';
 
 const _pageSize = 20;
 const _server = GetOptions(source: Source.server);
 
-class FirebaseReportRepository implements ReportRepository {
-  const FirebaseReportRepository(this._firestore, this._storage);
+class FirebaseReportRepository
+    implements ReportRepository, CleanupReviewRepository {
+  const FirebaseReportRepository(this._firestore, this._photos);
 
   final FirebaseFirestore _firestore;
-  final FirebaseStorage _storage;
+  final ReportPhotoClient _photos;
 
   CollectionReference<Map<String, dynamic>> get _reports =>
       _firestore.collection('reports');
+
+  @override
+  Future<({List<PendingCleanup> items, ReportCursor? next})>
+  listPendingCleanup({ReportCursor? after}) async {
+    if (!_photos.isConfigured) throw const ReportPhotoUnavailable();
+    var query = _reports
+        .where('status', isEqualTo: awaitingVerificationStatus)
+        .orderBy('cleanupEvidence.submittedAt')
+        .limit(_pageSize + 1);
+    // Firestore appends ascending document ID to this order and snapshot cursor.
+    if (after != null) {
+      query = query.startAfterDocument((after as _CleanupQueueCursor).document);
+    }
+    final page = await query.get(_server);
+    if (page.metadata.isFromCache ||
+        page.metadata.hasPendingWrites ||
+        page.docs.any(
+          (document) =>
+              document.metadata.isFromCache ||
+              document.metadata.hasPendingWrites,
+        )) {
+      throw const ReportFailure('Antrean belum dikonfirmasi server.');
+    }
+    final displayed = page.docs.take(_pageSize).toList(growable: false);
+    return (
+      items: displayed.map(_pendingCleanup).toList(growable: false),
+      next: page.docs.length > _pageSize
+          ? _CleanupQueueCursor(displayed.last)
+          : null,
+    );
+  }
+
+  PendingCleanup _pendingCleanup(
+    DocumentSnapshot<Map<String, dynamic>> document,
+  ) => (
+    ownerUid: document.data()!['uid'] as String,
+    report: _savedReport(document),
+  );
+
+  @override
+  Future<PendingCleanup?> getPendingCleanup(String reportId) async {
+    final document = await _readConfirmedReport(reportId);
+    return document.data()?['status'] == awaitingVerificationStatus
+        ? _pendingCleanup(document)
+        : null;
+  }
+
+  @override
+  Future<bool> decideCleanup(
+    String adminUid,
+    PendingCleanup item,
+    CleanupReviewIntent intent, {
+    required bool Function() isCurrent,
+  }) async {
+    const expired = ReportFailure('Sesi admin berubah.');
+    if (!isCurrent()) throw expired;
+    if (!_photos.isConfigured) throw const ReportPhotoUnavailable();
+    if (adminUid == item.ownerUid) {
+      throw const ReportFailure('Admin tidak dapat menilai laporan sendiri.');
+    }
+    final evidence = item.report.cleanupEvidence!;
+    final id = item.report.id;
+    final attempt = cleanupAttemptId(item.ownerUid, id, evidence.photoPath);
+    final report = _reports.doc(id);
+    final receipt = _reviewRef(id, attempt);
+    final decisionFields = {
+      'decision': intent.decision.name,
+      'note': intent.note,
+      'adminUid': adminUid,
+    };
+    bool matchesEvidence(Object? value) {
+      if (value is! Map || value.length != 5) return false;
+      final captured = value['capturedAt'];
+      final submitted = value['submittedAt'];
+      return value['photoPath'] == evidence.photoPath &&
+          captured is Timestamp &&
+          captured.toDate() == evidence.capturedAt &&
+          submitted is Timestamp &&
+          submitted.toDate() == evidence.submittedAt &&
+          value['distanceMeters'] == evidence.distanceMeters &&
+          value['accuracyMeters'] == evidence.accuracyMeters;
+    }
+
+    bool matchesReceipt(Map<String, dynamic> data) =>
+        data.length == 5 &&
+        _matchesFields(data, decisionFields) &&
+        data['decidedAt'] is Timestamp &&
+        matchesEvidence(data['evidence']);
+
+    try {
+      final result = await _firestore.runTransaction<bool>((transaction) async {
+        final prior = (await transaction.get(receipt)).data();
+        if (!isCurrent()) throw expired;
+        if (prior != null) return matchesReceipt(prior);
+        final current = (await transaction.get(report)).data();
+        if (!isCurrent()) throw expired;
+        final currentEvidence = current?['cleanupEvidence'];
+        if (current?['uid'] != item.ownerUid ||
+            current?['status'] != awaitingVerificationStatus ||
+            !matchesEvidence(currentEvidence)) {
+          return false;
+        }
+        transaction.update(report, {
+          'status': intent.decision == CleanupDecision.approved
+              ? cleanupCompletedStatus
+              : cleanupRejectedStatus,
+        });
+        transaction.set(receipt, {
+          ...decisionFields,
+          'evidence': currentEvidence,
+          'decidedAt': FieldValue.serverTimestamp(),
+        });
+        return true;
+      }, maxAttempts: 1);
+      if (!isCurrent()) throw expired;
+      return result;
+    } catch (_) {
+      if (!isCurrent()) throw expired;
+      final confirmed = (await _readConfirmed(receipt)).data();
+      if (!isCurrent()) throw expired;
+      if (confirmed != null) return matchesReceipt(confirmed);
+      rethrow;
+    }
+  }
 
   @override
   String newId(String uid) => '${uid}_${_reports.doc().id}';
@@ -52,7 +175,7 @@ class FirebaseReportRepository implements ReportRepository {
   Future<SavedReport?> getOwn(String uid, String id) async {
     final document = await _readConfirmedReport(id);
     if (document.data()?['uid'] != uid) return null;
-    return _savedReport(document);
+    return _ownerReport(uid, document);
   }
 
   @override
@@ -123,14 +246,63 @@ class FirebaseReportRepository implements ReportRepository {
 
   Future<DocumentSnapshot<Map<String, dynamic>>> _readConfirmedReport(
     String id,
+  ) => _readConfirmed(_reports.doc(id));
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> _readConfirmed(
+    DocumentReference<Map<String, dynamic>> reference,
   ) async {
-    final document = await _reports.doc(id).get(_server);
+    final document = await reference.get(_server);
     // Even a server snapshot can include unacknowledged local writes.
     if (document.metadata.isFromCache || document.metadata.hasPendingWrites) {
       throw const ReportFailure('Data laporan belum dikonfirmasi server.');
     }
     return document;
   }
+
+  DocumentReference<Map<String, dynamic>> _reviewRef(
+    String id,
+    String attempt,
+  ) => _firestore.doc('reports/$id/cleanupReviews/$attempt');
+
+  Future<SavedReport> _ownerReport(
+    String uid,
+    DocumentSnapshot<Map<String, dynamic>> document,
+  ) async {
+    if (document.data()?['status'] != cleanupRejectedStatus) {
+      return _savedReport(document);
+    }
+    final evidence =
+        document.data()!['cleanupEvidence'] as Map<String, dynamic>;
+    final attempt = cleanupAttemptId(
+      uid,
+      document.id,
+      evidence['photoPath'] as String,
+    );
+    final receipt = (await _readConfirmed(_reviewRef(document.id, attempt)))
+        .data();
+    if (receipt?['decision'] != 'rejected' ||
+        !_matchesFields(receipt?['evidence'], evidence, exact: true) ||
+        receipt?['note'] is! String ||
+        receipt?['decidedAt'] is! Timestamp) {
+      throw const ReportFailure('Penolakan bukti belum dikonfirmasi server.');
+    }
+    return _savedReport(
+      document,
+      rejection: (
+        note: receipt!['note'] as String,
+        decidedAt: (receipt['decidedAt'] as Timestamp).toDate(),
+      ),
+    );
+  }
+
+  bool _matchesFields(
+    Object? value,
+    Map<String, Object?> expected, {
+    bool exact = false,
+  }) =>
+      value is Map &&
+      (!exact || value.length == expected.length) &&
+      expected.entries.every((field) => value[field.key] == field.value);
 
   Map<String, Object> _workPartyFields(WorkPartyAction action) => {
     'kind': WorkPartyAction.kind,
@@ -152,8 +324,12 @@ class FirebaseReportRepository implements ReportRepository {
     final report = _savedReport(document);
     final fields = data['action'] as Map<String, dynamic>;
     final matches =
-        (report.status == actionInProgressStatus ||
-            report.status == awaitingVerificationStatus) &&
+        const {
+          actionInProgressStatus,
+          awaitingVerificationStatus,
+          cleanupRejectedStatus,
+          cleanupCompletedStatus,
+        }.contains(report.status) &&
         fields.length == requested.length &&
         requested.entries.every((field) => fields[field.key] == field.value);
     return (report: report, conflict: !matches);
@@ -186,15 +362,32 @@ class FirebaseReportRepository implements ReportRepository {
 
     final report = _reports.doc(id);
     final current = await _readConfirmedReport(id);
-    final existing = _existingCleanupEvidence(current, uid, fields);
+    final existing = await _existingCleanupEvidence(
+      current,
+      uid,
+      draft,
+      fields,
+    );
     if (existing != null) return existing;
-    _requireEvidenceAction(current, uid, draft.photo.capturedAt);
+    _requireEvidenceAction(current, uid, draft);
+    final ownerReport = await _ownerReport(uid, current);
+    if (ownerReport.cleanupRejection case final rejection?) {
+      if (draft.photo.capturedAt.isBefore(rejection.decidedAt)) {
+        throw const CleanupEvidenceRejection(
+          'Ambil foto baru setelah bukti ditolak.',
+        );
+      }
+    }
     try {
-      await _ensureCleanupPhoto(_storage.ref(path), bytes);
+      await _photos.upload(
+        uid: uid,
+        reportId: id,
+        attemptId: draft.attemptId,
+        bytes: bytes,
+      );
       await _firestore.runTransaction<void>((transaction) async {
         final document = await transaction.get(report);
-        if (_existingCleanupEvidence(document, uid, fields) != null) return;
-        _requireEvidenceAction(document, uid, draft.photo.capturedAt);
+        _requireEvidenceAction(document, uid, draft);
         transaction.update(report, {
           'status': awaitingVerificationStatus,
           'cleanupEvidence': {
@@ -206,12 +399,24 @@ class FirebaseReportRepository implements ReportRepository {
     } catch (error) {
       // Storage or Firestore can fail after a concurrent attempt wins.
       final confirmed = await _readConfirmedReport(id);
-      final winner = _existingCleanupEvidence(confirmed, uid, fields);
+      final winner = await _existingCleanupEvidence(
+        confirmed,
+        uid,
+        draft,
+        fields,
+      );
       if (winner != null) return winner;
       // A denial alone cannot reopen a draft after an earlier lost response.
       // Only reach this rejection after the server read confirms no receipt.
-      if (error is FirebaseException &&
-          (error.code == 'permission-denied' || error.code == 'unauthorized')) {
+      if (error is ReportPhotoConflict) {
+        throw const CleanupEvidenceRejection(
+          'Foto untuk percobaan bukti ini tidak cocok.',
+        );
+      }
+      if (error is ReportPhotoAccessDenied ||
+          error is FirebaseException &&
+              (error.code == 'permission-denied' ||
+                  error.code == 'unauthorized')) {
         throw const CleanupEvidenceRejection(
           'Bukti ditolak server. Periksa jadwal, waktu perangkat, dan akun.',
         );
@@ -219,107 +424,129 @@ class FirebaseReportRepository implements ReportRepository {
       rethrow;
     }
     final confirmed = await _readConfirmedReport(id);
-    return _existingCleanupEvidence(confirmed, uid, fields) ??
+    return await _existingCleanupEvidence(confirmed, uid, draft, fields) ??
         (throw const ReportFailure('Bukti belum dikonfirmasi server.'));
   }
 
-  CleanupEvidenceResult? _existingCleanupEvidence(
+  Future<CleanupEvidenceResult?> _existingCleanupEvidence(
     DocumentSnapshot<Map<String, dynamic>> document,
     String uid,
+    CleanupEvidenceDraft draft,
     Map<String, Object> requested,
-  ) {
+  ) async {
     final data = document.data();
-    if (data == null ||
-        data['uid'] != uid ||
-        data['status'] != awaitingVerificationStatus) {
+    if (data?['uid'] != uid || data?['cleanupEvidence'] == null) return null;
+    final evidence = data!['cleanupEvidence'] as Map<String, dynamic>;
+    if (evidence['photoPath'] == requested['photoPath']) {
+      return (
+        report: await _ownerReport(uid, document),
+        conflict: !_matchesFields(evidence, requested),
+      );
+    }
+    final prior = (await _readConfirmed(
+      _reviewRef(document.id, draft.attemptId),
+    )).data();
+    if (prior?['evidence'] is Map) {
+      return (
+        report: await _ownerReport(uid, document),
+        conflict: !_matchesFields(prior!['evidence'], requested),
+      );
+    }
+    if (data['status'] == cleanupRejectedStatus &&
+        evidence['photoPath'] == draft.replacesPhotoPath) {
       return null;
     }
-    final evidence = data['cleanupEvidence'] as Map<String, dynamic>;
-    return (
-      report: _savedReport(document),
-      conflict: requested.entries.any(
-        (field) => evidence[field.key] != field.value,
-      ),
-    );
+    return (report: await _ownerReport(uid, document), conflict: true);
   }
 
   void _requireEvidenceAction(
     DocumentSnapshot<Map<String, dynamic>> document,
     String uid,
-    DateTime capturedAt,
+    CleanupEvidenceDraft draft,
   ) {
     final data = document.data();
     final action = data?['action'];
+    final status = data?['status'];
+    final evidence = data?['cleanupEvidence'];
+    final eligible =
+        (status == actionInProgressStatus &&
+            evidence == null &&
+            draft.replacesPhotoPath == null) ||
+        (status == cleanupRejectedStatus &&
+            evidence is Map &&
+            evidence['photoPath'] == draft.replacesPhotoPath);
     if (data?['uid'] != uid ||
-        data?['status'] != actionInProgressStatus ||
+        !eligible ||
         action is! Map<String, dynamic> ||
         action['kind'] != WorkPartyAction.kind ||
         action['scheduledAt'] is! Timestamp ||
-        capturedAt.isBefore((action['scheduledAt'] as Timestamp).toDate())) {
+        draft.photo.capturedAt.isBefore(
+          (action['scheduledAt'] as Timestamp).toDate(),
+        )) {
       throw const CleanupEvidenceRejection(
         'Bukti hanya untuk kerja bakti yang sudah dijadwalkan dan tiba waktunya.',
       );
     }
   }
 
-  Future<void> _ensureCleanupPhoto(Reference reference, Uint8List bytes) async {
-    final Uint8List existing;
-    try {
-      existing = await _readPrivatePhoto(reference);
-    } on FirebaseException catch (error) {
-      if (error.code != 'object-not-found') rethrow;
-      await reference.putData(
-        bytes,
-        SettableMetadata(contentType: 'image/jpeg'),
-      );
-      return;
-    }
-    if (!listEquals(existing, bytes)) {
-      throw const CleanupEvidenceRejection(
-        'Foto untuk percobaan bukti ini tidak cocok.',
-      );
-    }
-  }
+  @override
+  Future<Uint8List> loadPhoto(String uid, SavedReport report) =>
+      _loadPhoto(uid, uid, report);
 
   @override
-  Future<Uint8List> loadPhoto(String uid, SavedReport report) async {
-    final expectedPath = 'reports/$uid/${report.id}/before.jpg';
-    if (report.photoPath != expectedPath) {
+  Future<Uint8List> loadCleanupPhoto(String uid, SavedReport report) =>
+      _loadPhoto(uid, uid, report, after: true);
+
+  @override
+  Future<Uint8List> loadReviewPhoto(
+    String adminUid,
+    PendingCleanup item, {
+    required bool after,
+    required bool Function() isCurrent,
+  }) async {
+    if (adminUid == item.ownerUid ||
+        item.report.status != awaitingVerificationStatus) {
+      throw const ReportPhotoAccessDenied();
+    }
+    return _loadPhoto(
+      adminUid,
+      item.ownerUid,
+      item.report,
+      after: after,
+      isCurrent: isCurrent,
+    );
+  }
+
+  Future<Uint8List> _loadPhoto(
+    String uid,
+    String ownerUid,
+    SavedReport report, {
+    bool after = false,
+    bool Function()? isCurrent,
+  }) async {
+    if (!after &&
+        report.photoPath != 'reports/$ownerUid/${report.id}/before.jpg') {
       throw const ReportFailure('Foto laporan tidak valid.');
     }
-    return _readPrivatePhoto(_storage.ref(expectedPath));
-  }
-
-  @override
-  Future<Uint8List> loadCleanupPhoto(String uid, SavedReport report) async {
-    final path = report.cleanupEvidence?.photoPath;
-    if (path == null) throw const ReportFailure('Foto bukti tidak valid.');
-    final parts = path.split('/');
-    if (parts.length != 6 ||
-        path != cleanupEvidencePhotoPath(uid, report.id, parts[4])) {
-      throw const ReportFailure('Foto bukti tidak valid.');
-    }
-    return _readPrivatePhoto(_storage.ref(path));
-  }
-
-  Future<Uint8List> _readPrivatePhoto(Reference photo) async {
-    const invalidPhoto = ReportFailure('Foto laporan tidak valid.');
-    final metadata = await photo.getMetadata();
-    final size = metadata.size;
-    if (metadata.contentType != 'image/jpeg' ||
-        size == null ||
-        size <= 0 ||
-        size > reportPhotoByteLimit) {
-      throw invalidPhoto;
-    }
-    final bytes = await readReportPhoto(photo, reportPhotoByteLimit);
-    if (bytes == null || bytes.length != size) throw invalidPhoto;
-    return bytes;
+    return _photos.read(
+      uid: uid,
+      ownerUid: ownerUid,
+      reportId: report.id,
+      attemptId: after
+          ? cleanupAttemptId(
+              ownerUid,
+              report.id,
+              report.cleanupEvidence?.photoPath,
+            )
+          : null,
+      isCurrent: isCurrent,
+    );
   }
 
   SavedReport _savedReport(
     DocumentSnapshot<Map<String, dynamic>> document, {
     WorkPartyAction? committedAction,
+    ({String note, DateTime decidedAt})? rejection,
   }) {
     final data = document.data()!;
     final photoPath = data['photoPath'];
@@ -341,6 +568,7 @@ class FirebaseReportRepository implements ReportRepository {
       photoPath: photoPath is String ? photoPath : null,
       action: committedAction ?? _readAction(data['action']),
       cleanupEvidence: _readCleanupEvidence(data['cleanupEvidence']),
+      cleanupRejection: rejection,
     );
   }
 
@@ -375,13 +603,12 @@ class FirebaseReportRepository implements ReportRepository {
   @override
   Future<void> submit(String uid, String id, ReportDraft draft) async {
     final photoPath = 'reports/$uid/$id/before.jpg';
-    final photo = _storage.ref(photoPath);
     try {
-      await _ensurePhoto(photo, draft.photo);
-    } on ReportFailure catch (error) {
+      await _photos.upload(uid: uid, reportId: id, bytes: draft.photo.jpeg);
+    } on ReportPhotoUnavailable catch (error) {
       throw ReportRejection(error.message);
-    } on FirebaseException {
-      throw const ReportRejection('Foto belum dapat disimpan. Coba lagi.');
+    } on ReportPhotoConflict {
+      throw const ReportRejection('Foto untuk ID laporan ini tidak cocok.');
     }
 
     final report = _reports.doc(id);
@@ -425,29 +652,17 @@ class FirebaseReportRepository implements ReportRepository {
       rethrow;
     }
   }
-
-  Future<void> _ensurePhoto(Reference reference, ReportPhoto photo) async {
-    try {
-      final existing = await reference.getMetadata();
-      if (existing.contentType != 'image/jpeg' ||
-          existing.size != photo.jpeg.length) {
-        throw const ReportFailure('Foto untuk ID laporan ini tidak cocok.');
-      }
-    } on FirebaseException catch (error) {
-      if (error.code != 'object-not-found') rethrow;
-      await reference.putData(
-        photo.jpeg,
-        SettableMetadata(contentType: 'image/jpeg'),
-      );
-    }
-    // Keep the immutable object if Firestore fails. A retry can reuse it even
-    // when the previous transaction committed but its result was lost.
-  }
 }
 
 class _FirestoreReportCursor implements ReportCursor {
   const _FirestoreReportCursor(this.uid, this.document);
 
   final String uid;
+  final QueryDocumentSnapshot<Map<String, dynamic>> document;
+}
+
+class _CleanupQueueCursor implements ReportCursor {
+  const _CleanupQueueCursor(this.document);
+
   final QueryDocumentSnapshot<Map<String, dynamic>> document;
 }

@@ -62,6 +62,52 @@ service cloud.firestore {
         && evidence.accuracyMeters <= 40075000;
     }
 
+    function isAdmin() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
+
+    function cleanupAttemptId(report, reportId) {
+      let prefix = 'reports/' + report.uid + '/' + reportId + '/evidence/';
+      let path = report.cleanupEvidence.photoPath;
+      return path[prefix.size():prefix.size() + 20];
+    }
+
+    function cleanupReviewPath(reportId, attemptId) {
+      return /databases/$(database)/documents/reports/$(reportId)/cleanupReviews/$(attemptId);
+    }
+
+    function isTrimmedNote(note) {
+      // Match the whitespace set used by Dart String.trim().
+      let space = '[\\x{0009}-\\x{000D}\\x{0020}\\x{0085}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]';
+      return !note.matches('(?s)(' + space + '.*|.*' + space + ')');
+    }
+
+    function reviewsCleanup(reportId, attemptId, before, after, receipt) {
+      let note = receipt.note;
+      return before.uid != request.auth.uid && before.status == 'Menunggu Verifikasi'
+        && validListingId(attemptId) && attemptId == cleanupAttemptId(before, reportId)
+        && before.cleanupEvidence.photoPath == 'reports/' + before.uid + '/' + reportId
+          + '/evidence/' + attemptId + '/after.jpg'
+        && after.diff(before).affectedKeys().hasOnly(['status'])
+        && receipt == {'evidence': before.cleanupEvidence, 'decision': receipt.decision,
+          'note': note, 'adminUid': request.auth.uid, 'decidedAt': request.time}
+        && note is string && note.toUtf8().size() <= 2000
+        && isTrimmedNote(note)
+        // Count supplementary characters as two UTF-16 units.
+        && note.replace('[\\x{10000}-\\x{10FFFF}]', 'xx').size() <= 500
+        && ((receipt.decision == 'approved' && after.status == 'Selesai')
+          || (receipt.decision == 'rejected' && after.status == 'Bukti Ditolak' && note.size() > 0));
+    }
+
+    function followsRejection(reportId, before, after) {
+      let oldId = cleanupAttemptId(before, reportId);
+      let newId = cleanupAttemptId(after, reportId);
+      let prior = get(cleanupReviewPath(reportId, oldId)).data;
+      return oldId != newId && !exists(cleanupReviewPath(reportId, newId))
+        && prior.decision == 'rejected' && prior.evidence == before.cleanupEvidence
+        && after.cleanupEvidence.capturedAt >= prior.decidedAt;
+    }
+
     function validListing(data, action) {
       let fields = ['scheduledAt', 'timeZone', 'areaCode'];
       return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
@@ -160,15 +206,25 @@ service cloud.firestore {
     }
 
     match /reports/{reportId} {
+      function commitsReview() {
+        let attemptId = cleanupAttemptId(resource.data, reportId);
+        let path = cleanupReviewPath(reportId, attemptId);
+        return !exists(path) && reviewsCleanup(reportId, attemptId, resource.data,
+          request.resource.data, getAfter(path).data);
+      }
+
       // A first transaction must be able to read its own missing document.
       // Other users cannot probe this ID, even when the document is missing.
       allow get: if ownsId(reportId)
         && (resource == null || resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() && resource.data.status == 'Menunggu Verifikasi';
       allow list: if request.auth != null
         && resource.data.uid == request.auth.uid
         && request.query.limit is int
         && request.query.limit > 0
         && request.query.limit <= 21;
+      allow list: if isAdmin() && resource.data.status == 'Menunggu Verifikasi'
+        && request.query.limit is int && request.query.limit > 0 && request.query.limit <= 21;
       allow create: if ownsId(reportId) && validReport(request.resource.data, reportId);
       allow update: if ownsId(reportId)
         && resource.data.uid == request.auth.uid
@@ -179,19 +235,29 @@ service cloud.firestore {
         && validWorkParty(request.resource.data.action);
       allow update: if ownsId(reportId)
         && resource.data.uid == request.auth.uid
-        && resource.data.status == 'Aksi Berjalan'
-        && !resource.data.keys().hasAny(['cleanupEvidence'])
         && resource.data.action.kind == 'kerja_bakti'
         && resource.data.action.scheduledAt is timestamp
         && resource.data.action.scheduledAt <= request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cleanupEvidence'])
         && request.resource.data.status == 'Menunggu Verifikasi'
         && validCleanupEvidence(request.resource.data.cleanupEvidence, reportId,
-          resource.data.action.scheduledAt);
+          resource.data.action.scheduledAt)
+        && ((resource.data.status == 'Aksi Berjalan'
+            && !resource.data.keys().hasAny(['cleanupEvidence']))
+          || (resource.data.status == 'Bukti Ditolak'
+            && followsRejection(reportId, resource.data, request.resource.data)));
+      allow update: if isAdmin() && resource.data.status == 'Menunggu Verifikasi'
+        && commitsReview();
       allow update: if request.resource.data.get('invitationOnly', false) == true
         ? createsPrivatePointer(reportId, resource.data, request.resource.data)
         : createsPublication(reportId, request.resource.data.listingId,
           resource.data, request.resource.data);
+    }
+
+    match /reports/{reportId}/cleanupReviews/{attemptId} {
+      allow get: if validListingId(attemptId) && (ownsId(reportId) || isAdmin());
+      allow create: if isAdmin() && reviewsCleanup(reportId, attemptId,
+        get(reportPath(reportId)).data, getAfter(reportPath(reportId)).data, request.resource.data);
     }
 
     match /workPartyListings/{listingId} {

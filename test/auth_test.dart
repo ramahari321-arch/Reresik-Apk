@@ -1,8 +1,147 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/main.dart';
+import 'package:reresik/src/auth/auth_service.dart';
+import 'package:reresik/src/report/cleanup_review.dart';
+import 'package:reresik/src/report/report.dart';
+import 'package:reresik/src/report/report_photo_client.dart';
 
 import 'support/fake_auth_service.dart';
+import 'support/fake_report_services.dart';
+
+class _AdminAuth extends FakeAuthService implements AdminAuth {
+  _AdminAuth()
+    : super(const ReresikUser(uid: 'admin', email: 'admin@example.test'));
+
+  final tokens = StreamController<String?>();
+  var refreshed = Completer<bool>();
+  Future<bool>? lookup;
+  bool allowed = true;
+  String? uid = 'admin';
+
+  @override
+  String? get currentUid => uid;
+
+  @override
+  Stream<String?> get tokenUsers => tokens.stream;
+
+  @override
+  Future<bool> hasAdminClaim(String uid, {bool refresh = false}) async =>
+      refresh ? refreshed.future : lookup ?? Future.value(allowed);
+
+  void switchTo(String? uid) {
+    this.uid = uid;
+    setUser(
+      uid == null ? null : ReresikUser(uid: uid, email: '$uid@example.test'),
+    );
+    tokens.add(uid);
+  }
+}
+
+class _Reviews extends FakeReportRepository implements CleanupReviewRepository {
+  final queue = Completer<({List<PendingCleanup> items, ReportCursor? next})>();
+  final decision = Completer<bool>();
+  final intents = <CleanupReviewIntent>[];
+  PendingCleanup? detail;
+  bool denyDetail = false;
+  bool denyPhoto = false;
+  int queueReads = 0;
+
+  @override
+  Future<Uint8List> loadReviewPhoto(
+    String adminUid,
+    PendingCleanup item, {
+    required bool after,
+    required bool Function() isCurrent,
+  }) async {
+    expect(adminUid, 'admin');
+    expect(isCurrent(), isTrue);
+    if (denyPhoto) {
+      throw const ReportPhotoAccessDenied();
+    }
+    return Uint8List(0);
+  }
+
+  @override
+  Future<({List<PendingCleanup> items, ReportCursor? next})>
+  listPendingCleanup({ReportCursor? after}) {
+    queueReads++;
+    return queue.future;
+  }
+
+  @override
+  Future<PendingCleanup?> getPendingCleanup(String reportId) async {
+    if (denyDetail) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+    }
+    return detail;
+  }
+
+  @override
+  Future<bool> decideCleanup(
+    String adminUid,
+    PendingCleanup item,
+    CleanupReviewIntent intent, {
+    required bool Function() isCurrent,
+  }) {
+    intents.add(intent);
+    return intents.length == 1 ? decision.future : Future.value(true);
+  }
+}
+
+PendingCleanup _pending() {
+  final now = DateTime.utc(2027);
+  return (
+    ownerUid: 'owner',
+    report: SavedReport(
+      id: 'report',
+      category: 'Plastik',
+      volume: 'Kecil',
+      status: awaitingVerificationStatus,
+      description: 'Botol',
+      location: const ReportLocation(0, 0, 0),
+      capturedAt: now,
+      createdAt: now,
+      photoPath: null,
+      cleanupEvidence: CleanupEvidence(
+        photoPath: 'after.jpg',
+        capturedAt: now,
+        submittedAt: now,
+        distanceMeters: 10,
+        accuracyMeters: 5,
+      ),
+    ),
+  );
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  _AdminAuth auth,
+  _Reviews repository,
+) async {
+  addTearDown(auth.dispose);
+  addTearDown(auth.tokens.close);
+  await tester.pumpWidget(
+    MyApp(
+      auth: auth,
+      reports: ReportServices(
+        camera: FakeReportCamera(),
+        locator: FakeReportLocator(),
+        repository: repository,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  auth.tokens.add('admin');
+  await tester.pumpAndSettle();
+}
 
 Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
@@ -14,7 +153,164 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _startDecision(
+  WidgetTester tester,
+  _AdminAuth auth,
+  _Reviews repository,
+) async {
+  final item = _pending();
+  repository.detail = item;
+  repository.queue.complete((items: [item], next: null));
+  await _mount(tester, auth, repository);
+  auth.refreshed.complete(true);
+  await _tap(tester, find.text('Admin'));
+  await _tap(tester, find.text('Plastik · Kecil'));
+  await tester.ensureVisible(_field('Catatan penolakan'));
+  await tester.enterText(_field('Catatan penolakan'), '  Coba ulang foto.  ');
+  final reject = find.widgetWithText(OutlinedButton, 'Tolak');
+  await tester.ensureVisible(reject);
+  await tester.tap(reject);
+  await tester.pump();
+  expect(repository.intents.single.note, 'Coba ulang foto.');
+}
+
 void main() {
+  testWidgets(
+    'Same UID token refresh hides then restores exact unresolved decision',
+    (tester) async {
+      final auth = _AdminAuth();
+      final repository = _Reviews();
+      await _startDecision(tester, auth, repository);
+
+      final recheck = Completer<bool>();
+      auth.lookup = recheck.future;
+      auth.tokens.add('admin');
+      await tester.pump();
+      expect(find.textContaining('Coba ulang foto.'), findsNothing);
+      repository.decision.completeError(StateError('lost response'));
+      recheck.complete(true);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Coba ulang keputusan'));
+      expect(repository.intents, hasLength(2));
+      expect(
+        identical(repository.intents.first, repository.intents.last),
+        isTrue,
+      );
+    },
+  );
+
+  for (final logout in [false, true]) {
+    testWidgets(
+      '${logout ? 'Same UID relogin' : 'Confirmed claim loss'} clears unresolved decision',
+      (tester) async {
+        final auth = _AdminAuth();
+        final repository = _Reviews();
+        await _startDecision(tester, auth, repository);
+        if (logout) {
+          auth.switchTo(null);
+        } else {
+          auth.allowed = false;
+          auth.tokens.add('admin');
+        }
+        await tester.pumpAndSettle();
+        repository.decision.completeError(StateError('lost response'));
+        auth.allowed = true;
+        auth.switchTo('admin');
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Admin'));
+        expect(find.text('Coba ulang keputusan'), findsNothing);
+        expect(find.text('Plastik · Kecil'), findsOneWidget);
+      },
+    );
+  }
+
+  for (final photo in [false, true]) {
+    testWidgets(
+      'Stale pending ${photo ? 'photo' : 'report'} denial keeps valid claim and refreshes queue',
+      (tester) async {
+        final auth = _AdminAuth();
+        final item = _pending();
+        final repository = _Reviews()
+          ..detail = item
+          ..denyDetail = !photo
+          ..denyPhoto = photo;
+        repository.queue.complete((items: [item], next: null));
+        await _mount(tester, auth, repository);
+        auth.refreshed.complete(true);
+        await _tap(tester, find.text('Admin'));
+        await _tap(tester, find.text('Plastik · Kecil'));
+        expect(find.text('Verifikasi pembersihan'), findsOneWidget);
+        expect(repository.queueReads, 2);
+      },
+    );
+  }
+
+  testWidgets('New UID checks role while previous forced refresh waits', (
+    tester,
+  ) async {
+    final auth = _AdminAuth();
+    await _mount(tester, auth, _Reviews());
+    await tester.tap(find.text('Admin'));
+    await tester.pump();
+    auth.switchTo('second');
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsOneWidget);
+    auth.refreshed.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsOneWidget);
+  });
+
+  testWidgets('Failed forced claim refresh exposes retry', (tester) async {
+    final auth = _AdminAuth();
+    final repository = _Reviews();
+    repository.queue.complete((items: <PendingCleanup>[], next: null));
+    await _mount(tester, auth, repository);
+    await tester.tap(find.text('Admin'));
+    auth.refreshed.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsNothing);
+    expect(find.text('Coba cek akses admin'), findsOneWidget);
+    auth.refreshed = Completer<bool>()..complete(true);
+    await _tap(tester, find.text('Coba cek akses admin'));
+    expect(find.text('Verifikasi pembersihan'), findsOneWidget);
+  });
+  testWidgets('Admin claim loss drops in-flight queue result for same UID', (
+    tester,
+  ) async {
+    final auth = _AdminAuth();
+    final repository = _Reviews();
+    addTearDown(auth.dispose);
+    addTearDown(auth.tokens.close);
+    await tester.pumpWidget(
+      MyApp(
+        auth: auth,
+        reports: ReportServices(
+          camera: FakeReportCamera(),
+          locator: FakeReportLocator(),
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsNothing);
+    auth.tokens.add('admin');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Admin'));
+    auth.refreshed.complete(true);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Verifikasi pembersihan'), findsOneWidget);
+
+    auth.allowed = false;
+    auth.tokens.add('admin');
+    await tester.pump();
+    repository.queue.complete((items: <PendingCleanup>[], next: null));
+    await tester.pumpAndSettle();
+    expect(find.text('Verifikasi pembersihan'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+  });
+
   testWidgets('Pengguna tanpa sesi tidak langsung membuka Beranda', (
     tester,
   ) async {

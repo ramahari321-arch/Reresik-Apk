@@ -1,12 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
+import '../report/report_photo_client.dart';
 import '../sharing/firebase_work_party_enrollment_repository.dart';
 import '../sharing/firebase_work_party_listing_repository.dart';
 import '../sharing/work_party_enrollment.dart';
@@ -36,11 +36,17 @@ initializeFirebase() async {
     final firestore = _initializeFirestore(app, emulator: true);
     return (
       auth: FirebaseAuthService(auth),
-      reports: await _initializeReports(
-        app,
+      reports: _initializeReports(
+        auth,
         firestore,
-        'demo-reresik.appspot.com',
-        emulator: true,
+        photoOrigin: Uri(
+          scheme: 'http',
+          host: kIsWeb ? '127.0.0.1' : '10.0.2.2',
+          port: const int.fromEnvironment(
+            'RERESIK_PHOTO_PORT',
+            defaultValue: 5100,
+          ),
+        ),
       ),
       listings: firestore == null
           ? null
@@ -56,7 +62,6 @@ initializeFirebase() async {
   const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
   const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
   const authDomain = String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
-  const storageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
 
   if (projectId.isEmpty ||
       appId.isEmpty ||
@@ -76,13 +81,13 @@ initializeFirebase() async {
       authDomain: authDomain.isEmpty
           ? '$projectId.firebaseapp.com'
           : authDomain,
-      storageBucket: storageBucket.isEmpty ? null : storageBucket,
     ),
   );
   final firestore = _initializeFirestore(app);
+  final auth = FirebaseAuth.instanceFor(app: app);
   return (
-    auth: FirebaseAuthService(FirebaseAuth.instanceFor(app: app)),
-    reports: await _initializeReports(app, firestore, storageBucket),
+    auth: FirebaseAuthService(auth),
+    reports: _initializeReports(auth, firestore),
     listings: firestore == null
         ? null
         : FirebaseWorkPartyListingRepository(firestore),
@@ -107,29 +112,21 @@ FirebaseFirestore? _initializeFirestore(
   }
 }
 
-Future<ReportServices?> _initializeReports(
-  FirebaseApp app,
-  FirebaseFirestore? firestore,
-  String bucket, {
-  bool emulator = false,
-}) async {
-  if (bucket.isEmpty || firestore == null) return null;
-  try {
-    final storage = FirebaseStorage.instanceFor(app: app, bucket: bucket);
-    if (emulator) {
-      await storage.useStorageEmulator('localhost', 9199);
-    }
-    const retryTime = Duration(seconds: 20);
-    storage.setMaxOperationRetryTime(retryTime);
-    storage.setMaxUploadRetryTime(retryTime);
-    storage.setMaxDownloadRetryTime(retryTime);
-    return ReportServices(
-      camera: DeviceReportCamera(),
-      locator: const DeviceReportLocator(),
-      repository: FirebaseReportRepository(firestore, storage),
-    );
-  } catch (error) {
-    debugPrint('Report services initialization failed: ${error.runtimeType}');
-    return null;
-  }
+ReportServices? _initializeReports(
+  FirebaseAuth auth,
+  FirebaseFirestore? firestore, {
+  Uri? photoOrigin,
+}) {
+  if (firestore == null) return null;
+  final photos = ReportPhotoClient(photoOrigin, (uid) async {
+    final user = auth.currentUser;
+    if (user == null || user.uid != uid) return null;
+    final token = await user.getIdToken();
+    return auth.currentUser?.uid == uid ? token : null;
+  });
+  return ReportServices(
+    camera: DeviceReportCamera(),
+    locator: const DeviceReportLocator(),
+    repository: FirebaseReportRepository(firestore, photos),
+  );
 }
