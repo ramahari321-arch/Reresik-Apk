@@ -94,6 +94,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/fundraisingListings/$(id)/simulatedDonations/$(uid);
     }
 
+    function fundraisingHistoryPath(id, uid) {
+      return /databases/$(database)/documents/users/$(uid)/simulatedDonationHistory/$(id);
+    }
+
     function validFundraisingListing(listing, action) {
       return listing is map
         && listing.keys().hasOnly(['deadlineAt', 'timeZone', 'targetRupiah',
@@ -391,11 +395,37 @@ service cloud.firestore {
         && request.resource.data.amountRupiah <=
           get(fundraisingListingPath(listingId)).data.targetRupiah
         && request.resource.data.createdAt == request.time
+        && !exists(fundraisingHistoryPath(listingId, donorUid))
+        && getAfter(fundraisingHistoryPath(listingId, donorUid)).data == {
+          'amountRupiah': request.resource.data.amountRupiah,
+          'createdAt': request.time
+        }
         && getAfter(fundraisingListingPath(listingId)).data.donatedRupiah ==
           get(fundraisingListingPath(listingId)).data.get('donatedRupiah', 0)
             + request.resource.data.amountRupiah
         && getAfter(fundraisingListingPath(listingId)).data.donationCount ==
           get(fundraisingListingPath(listingId)).data.get('donationCount', 0) + 1;
+    }
+
+    match /users/{uid}/simulatedDonationHistory/{listingId} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && validListingId(listingId);
+      allow list: if request.auth != null && request.auth.uid == uid
+        && request.query.limit is int && request.query.limit > 0
+        && request.query.limit <= 20;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && validListingId(listingId)
+        && request.resource.data.keys().hasOnly(['amountRupiah', 'createdAt'])
+        && request.resource.data.keys().hasAll(['amountRupiah', 'createdAt'])
+        && request.resource.data.amountRupiah is int
+        && request.resource.data.amountRupiah >= 1
+        && request.resource.data.createdAt == request.time
+        && !exists(fundraisingDonationPath(listingId, uid))
+        && getAfter(fundraisingDonationPath(listingId, uid)).data == {
+          'uid': uid,
+          'amountRupiah': request.resource.data.amountRupiah,
+          'createdAt': request.time
+        };
     }
 
     match /reports/{reportId}/cleanupReviews/{attemptId} {

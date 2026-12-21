@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fundraising/fundraising_listing.dart';
 import '../fundraising/simulated_donation.dart';
+import '../fundraising/simulated_donation_history.dart';
 import '../navigation/reresik_shell.dart';
 import '../report/admin_cleanup_screen.dart';
 import '../report/cleanup_review.dart';
@@ -23,6 +24,7 @@ class AuthGate extends StatefulWidget {
     this.enrollments,
     this.fundraisingListings,
     this.donations,
+    this.donationHistory,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -33,6 +35,7 @@ class AuthGate extends StatefulWidget {
   final WorkPartyEnrollmentRepository? enrollments;
   final FundraisingListingRepository? fundraisingListings;
   final SimulatedDonationRepository? donations;
+  final SimulatedDonationHistoryRepository? donationHistory;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -189,6 +192,7 @@ class _AuthGateState extends State<AuthGate> {
             enrollments: widget.enrollments,
             fundraisingListings: widget.fundraisingListings,
             donations: widget.donations,
+            donationHistory: widget.donationHistory,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
             onOpenAdmin: reports is CleanupReviewRepository && adminAllowed

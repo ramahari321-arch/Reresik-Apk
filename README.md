@@ -55,7 +55,10 @@ berpartisipasi, tanpa identitas donatur. Nilai progres dapat melewati target;
 indikator visual berhenti pada 100%. Kampanye lama tanpa agregat menampilkan
 status progres belum tersedia: catatan donasi sebelum fitur progres **tidak
 terhitung** dan tidak diklaim sebagai nol atau total historis. Donasi Saya
-masih belum tersedia.
+tersedia pada **Aksi Saya > Donasi Saya** sebagai riwayat privat akun
+sejak fitur riwayat tersedia. Item riwayat membuka ringkasan kampanye;
+catatan donasi lama tetap ada di detail kampanye, tetapi belum diindeks
+ke riwayat. Bukan pembayaran atau saldo sungguhan.
 
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**

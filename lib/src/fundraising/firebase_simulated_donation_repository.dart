@@ -52,6 +52,11 @@ class FirebaseSimulatedDonationRepository
   ) async {
     final listing = _firestore.collection('fundraisingListings').doc(listingId);
     final donation = _donation(listingId, uid);
+    final history = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('simulatedDonationHistory')
+        .doc(listingId);
     Object? failure;
     try {
       await _firestore.runTransaction<void>((transaction) async {
@@ -82,6 +87,10 @@ class FirebaseSimulatedDonationRepository
         }
         transaction.set(donation, {
           'uid': uid,
+          'amountRupiah': amountRupiah,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        transaction.set(history, {
           'amountRupiah': amountRupiah,
           'createdAt': FieldValue.serverTimestamp(),
         });

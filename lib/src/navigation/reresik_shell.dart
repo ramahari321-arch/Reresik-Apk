@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../fundraising/fundraising_feed.dart';
 import '../fundraising/fundraising_listing.dart';
 import '../fundraising/simulated_donation.dart';
+import '../fundraising/simulated_donation_history.dart';
+import '../fundraising/my_simulated_donations.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
@@ -43,6 +45,7 @@ class ReresikShell extends StatefulWidget {
     this.enrollments,
     this.fundraisingListings,
     this.donations,
+    this.donationHistory,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -56,6 +59,7 @@ class ReresikShell extends StatefulWidget {
   final WorkPartyEnrollmentRepository? enrollments;
   final FundraisingListingRepository? fundraisingListings;
   final SimulatedDonationRepository? donations;
+  final SimulatedDonationHistoryRepository? donationHistory;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -71,6 +75,7 @@ class _ReresikShellState extends State<ReresikShell> {
   bool _mapVisited = false;
   bool _showJoined = false;
   bool _showInvitations = false;
+  bool _showDonations = false;
   String? _fundraisingListingId;
   final _sharing = <String, ReportSharingState>{};
   final _cleanupAttempts = <String, CleanupEvidenceAttempt>{};
@@ -88,6 +93,7 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = null;
       _showJoined = false;
       _showInvitations = false;
+      _showDonations = false;
       _fundraisingListingId = null;
     }
   }
@@ -117,6 +123,7 @@ class _ReresikShellState extends State<ReresikShell> {
     if (section == _section &&
         _detailId == null &&
         !_showInvitations &&
+        !_showDonations &&
         _fundraisingListingId == null) {
       return;
     }
@@ -126,6 +133,7 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = null;
       _showJoined = false;
       _showInvitations = false;
+      _showDonations = false;
       _fundraisingListingId = null;
       if (section == _Section.map) _mapVisited = true;
     });
@@ -138,6 +146,7 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = id;
       _showJoined = false;
       _showInvitations = false;
+      _showDonations = false;
       _fundraisingListingId = null;
     });
   }
@@ -149,6 +158,11 @@ class _ReresikShellState extends State<ReresikShell> {
       _detailId = null;
       _fundraisingListingId = id;
     });
+  }
+
+  void _openFundraisingFromDonations(String id) {
+    setState(() => _showDonations = false);
+    _openFundraising(id);
   }
 
   @override
@@ -281,6 +295,15 @@ class _ReresikShellState extends State<ReresikShell> {
       );
     }
     if (_section == _Section.activities) {
+      if (_showDonations && widget.donationHistory != null) {
+        return MySimulatedDonations(
+          key: ValueKey((widget.uid, widget.donationHistory)),
+          uid: widget.uid,
+          repository: widget.donationHistory!,
+          onBack: () => setState(() => _showDonations = false),
+          onOpen: _openFundraisingFromDonations,
+        );
+      }
       final invitations = listings is WorkPartyInvitationRepository
           ? listings as WorkPartyInvitationRepository
           : null;
@@ -315,6 +338,9 @@ class _ReresikShellState extends State<ReresikShell> {
         onOpenInvitations: invitations == null
             ? null
             : () => setState(() => _showInvitations = true),
+        onOpenDonations: widget.donationHistory == null
+            ? null
+            : () => setState(() => _showDonations = true),
       );
     }
     if (widget.listingId case final listingId? when _section == _Section.home) {

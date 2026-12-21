@@ -76,16 +76,37 @@ async function main() {
     uid:str(other.localId),amountRupiah:int(amount)}},
     updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
     currentDocument:{exists:false}}]});
+  const historyPath=`/users/${other.localId}/simulatedDonationHistory/${id}`;
+  const historyWrite=(uid,amount)=>({update:{name:`${project}/users/${uid}/simulatedDonationHistory/${id}`,
+    fields:{amountRupiah:int(amount)}},
+    updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:false}});
   const progressWrite=(total,count)=>({update:{name:names.listing,fields:{
     donatedRupiah:int(total),donationCount:int(count)}},
     updateMask:{fieldPaths:['donatedRupiah','donationCount']},currentDocument:{exists:true}});
   await expect(await req(':commit',other.idToken,'POST',donation(500)),403,'donation alone denied');
   await expect(await commit([progressWrite(500,1)],other.idToken),403,'progress alone denied');
+  await expect(await commit([...donation(500).writes,progressWrite(500,1)],other.idToken),403,'history missing denied');
+  await expect(await commit([historyWrite(other.localId,500)],other.idToken),403,'history alone denied');
   await expect(await req(':commit',other.idToken,'POST',donation(0)),403,'zero donation denied');
   await expect(await req(':commit',other.idToken,'POST',donation(12001)),403,'over target denied');
   await expect(await req(':commit',owner.idToken,'POST',donation(500)),403,'foreign donation denied');
-  await expect(await commit([...donation(500).writes,progressWrite(499,1)],other.idToken),403,'wrong progress denied');
-  await expect(await commit([...donation(500).writes,progressWrite(500,1)],other.idToken),200,'simulated donation with progress');
+  await expect(await commit([...donation(500).writes,progressWrite(499,1),historyWrite(other.localId,500)],other.idToken),403,'wrong progress denied');
+  await expect(await commit([...donation(500).writes,progressWrite(500,1),historyWrite(other.localId,501)],other.idToken),403,'wrong history denied');
+  await expect(await commit([...donation(500).writes,progressWrite(500,1),historyWrite(other.localId,500)],other.idToken),200,'donation progress and history atomic');
+  const history=await req(historyPath,other.idToken);
+  assert.equal(history.status,200,await history.clone().text());
+  assert.equal((await history.json()).fields.amountRupiah.integerValue,'500');
+  await expect(await req(historyPath,owner.idToken),403,'foreign history denied');
+  const ownHistoryQuery=await req(`/users/${other.localId}:runQuery`,other.idToken,'POST',{
+    structuredQuery:{from:[{collectionId:'simulatedDonationHistory'}],
+      orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:20}});
+  assert.equal(ownHistoryQuery.status,200,await ownHistoryQuery.clone().text());
+  assert((await ownHistoryQuery.json()).some(result=>result.document?.name===`${project}${historyPath}`),
+    'owner history list contains donation');
+  const foreignHistoryQuery=await req(`/users/${other.localId}:runQuery`,owner.idToken,'POST',{
+    structuredQuery:{from:[{collectionId:'simulatedDonationHistory'}],limit:20}});
+  await expect(foreignHistoryQuery,403,'foreign history list denied');
   const donated=await req(donationPath,other.idToken);
   assert.equal(donated.status,200,await donated.clone().text());
   assert.equal((await donated.json()).fields.amountRupiah.integerValue,'500');
@@ -97,7 +118,7 @@ async function main() {
     uid:str(owner.localId),amountRupiah:int(300)}},
     updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
     currentDocument:{exists:false}};
-  await expect(await commit([secondWrite,progressWrite(800,2)]),200,'second donor accumulates');
+  await expect(await commit([secondWrite,progressWrite(800,2),historyWrite(owner.localId,300)]),200,'second donor accumulates');
   const updated=await req(listingPath,owner.idToken);
   assert.equal(updated.status,200,await updated.clone().text());
   const updatedFields=(await updated.json()).fields;

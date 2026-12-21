@@ -7,6 +7,8 @@ import '../fundraising/firebase_fundraising_listing_repository.dart';
 import '../fundraising/fundraising_listing.dart';
 import '../fundraising/firebase_simulated_donation_repository.dart';
 import '../fundraising/simulated_donation.dart';
+import '../fundraising/firebase_simulated_donation_history_repository.dart';
+import '../fundraising/simulated_donation_history.dart';
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
@@ -25,6 +27,7 @@ Future<
     WorkPartyEnrollmentRepository? enrollments,
     FundraisingListingRepository? fundraisingListings,
     SimulatedDonationRepository? donations,
+    SimulatedDonationHistoryRepository? donationHistory,
   })
 >
 initializeFirebase() async {
@@ -66,6 +69,9 @@ initializeFirebase() async {
       donations: firestore == null
           ? null
           : FirebaseSimulatedDonationRepository(firestore),
+      donationHistory: firestore == null
+          ? null
+          : FirebaseSimulatedDonationHistoryRepository(firestore),
     );
   }
 
@@ -112,6 +118,9 @@ initializeFirebase() async {
     donations: firestore == null
         ? null
         : FirebaseSimulatedDonationRepository(firestore),
+    donationHistory: firestore == null
+        ? null
+        : FirebaseSimulatedDonationHistoryRepository(firestore),
   );
 }
 

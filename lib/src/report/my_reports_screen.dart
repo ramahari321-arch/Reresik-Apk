@@ -10,6 +10,7 @@ class MyReportsScreen extends StatefulWidget {
     required this.onOpenReport,
     this.onOpenJoined,
     this.onOpenInvitations,
+    this.onOpenDonations,
   });
 
   final String uid;
@@ -17,6 +18,7 @@ class MyReportsScreen extends StatefulWidget {
   final ValueChanged<String> onOpenReport;
   final VoidCallback? onOpenJoined;
   final VoidCallback? onOpenInvitations;
+  final VoidCallback? onOpenDonations;
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -91,6 +93,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 OutlinedButton(
                   onPressed: open,
                   child: const Text('Aksi Diikuti'),
+                ),
+              if (widget.onOpenDonations case final open?)
+                OutlinedButton(
+                  onPressed: open,
+                  child: const Text('Donasi Saya'),
                 ),
               if (widget.onOpenInvitations case final open?)
                 OutlinedButton(onPressed: open, child: const Text('Undangan')),
