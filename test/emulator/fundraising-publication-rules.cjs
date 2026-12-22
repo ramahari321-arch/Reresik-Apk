@@ -46,7 +46,9 @@ async function main() {
   const linkPath=`/fundraisingListingLinks/${id}`;
   const names={listing:`${project}${listingPath}`,link:`${project}${linkPath}`};
   const pointerWrite={update:{name,fields:{fundraisingListingId:str(id)}},
-    updateMask:{fieldPaths:['fundraisingListingId']},currentDocument:{exists:true}};
+    updateMask:{fieldPaths:['fundraisingListingId']},
+    updateTransforms:[{fieldPath:'fundraisingPublishedAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:true}};
   const linkWrite={update:{name:names.link,fields:{reportId:str(reportId)}},currentDocument:{exists:false}};
   const listingWrite=fields=>({update:{name:names.listing,fields},currentDocument:{exists:false}});
   const commit=(writes,token=owner.idToken)=>req(':commit',token,'POST',{writes});
@@ -62,6 +64,19 @@ async function main() {
   await expect(await req(listingPath),403,'anonymous listing denied');
   await expect(await req(linkPath,other.idToken),403,'private link denied');
   await expect(await req(reportPath,other.idToken),403,'private report denied');
+  const evidenceId='ZYXWVUTSRQ1234567890';
+  const evidence=(capturedAt,attempt=evidenceId)=>map({
+    photoPath:str(`reports/${owner.localId}/${reportId}/evidence/${attempt}/after.jpg`),
+    capturedAt:time(capturedAt),
+    distanceMeters:int(10),accuracyMeters:int(10)});
+  const evidenceWrite=value=>({update:{name,fields:{status:str('Menunggu Verifikasi'),cleanupEvidence:value}},
+    updateMask:{fieldPaths:['status','cleanupEvidence']},
+    updateTransforms:[{fieldPath:'cleanupEvidence.submittedAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:true}});
+  await expect(await commit([evidenceWrite(evidence(new Date(0)))]),403,'capture before publication denied');
+  await expect(await commit([evidenceWrite(evidence(new Date()))],other.idToken),403,'foreign evidence denied');
+  await expect(await commit([evidenceWrite(evidence(new Date()))]),200,'published campaign evidence accepted');
+  assert.equal((await (await req(reportPath,owner.idToken)).json()).fields.status.stringValue,'Menunggu Verifikasi');
   await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)]),403,'second publication denied');
   await expect(await req(`${listingPath}?updateMask.fieldPaths=targetRupiah`,owner.idToken,'PATCH',
     {fields:{targetRupiah:int(999)}}),403,'summary immutable');

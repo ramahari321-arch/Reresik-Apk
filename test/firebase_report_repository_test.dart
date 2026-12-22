@@ -400,30 +400,37 @@ void main() {
       'action': receipt ?? fields,
     };
 
-    test('Fresh start writes exact payload and getOwn parses confirmed action', () async {
-      final started = await repository.startFundraising(_uid, _id, action);
-      expect(started.conflict, isFalse);
-      expect(started.report.status, actionInProgressStatus);
-      expect(started.report.fundraisingAction?.targetRupiah, 75000);
-      expect(firestore.attemptLimits, [1]);
-      expect(firestore.transactionReads, [_path]);
-      expect(firestore.updates.single.path, _path);
-      expect(firestore.updates.single.fields, {
-        FieldPath(const ['status']): actionInProgressStatus,
-        FieldPath(const ['action']): fields,
-      });
+    test(
+      'Fresh start writes exact payload and getOwn parses confirmed action',
+      () async {
+        final started = await repository.startFundraising(_uid, _id, action);
+        expect(started.conflict, isFalse);
+        expect(started.report.status, actionInProgressStatus);
+        expect(started.report.fundraisingAction?.targetRupiah, 75000);
+        expect(firestore.attemptLimits, [1]);
+        expect(firestore.transactionReads, [_path]);
+        expect(firestore.updates.single.path, _path);
+        expect(firestore.updates.single.fields, {
+          FieldPath(const ['status']): actionInProgressStatus,
+          FieldPath(const ['action']): fields,
+        });
 
-      firestore.serverData = funded();
-      final loaded = (await repository.getOwn(_uid, _id))!;
-      expect(loaded.status, actionInProgressStatus);
-      expect(loaded.action, isNull);
-      expect(loaded.fundraisingAction?.targetRupiah, 75000);
-      expect(loaded.fundraisingAction?.deadlineAt, deadline);
-      expect(loaded.fundraisingAction?.timeZone, WorkPartyTimeZone.wita);
-      expect(loaded.fundraisingAction?.costBreakdown.map((cost) => cost.description),
-          ['Karung', 'Sarung tangan']);
-      expect(firestore.serverReads, [(path: _path, source: Source.server)]);
-    });
+        firestore.serverData = funded();
+        final loaded = (await repository.getOwn(_uid, _id))!;
+        expect(loaded.status, actionInProgressStatus);
+        expect(loaded.action, isNull);
+        expect(loaded.fundraisingAction?.targetRupiah, 75000);
+        expect(loaded.fundraisingAction?.deadlineAt, deadline);
+        expect(loaded.fundraisingAction?.timeZone, WorkPartyTimeZone.wita);
+        expect(
+          loaded.fundraisingAction?.costBreakdown.map(
+            (cost) => cost.description,
+          ),
+          ['Karung', 'Sarung tangan'],
+        );
+        expect(firestore.serverReads, [(path: _path, source: Source.server)]);
+      },
+    );
 
     test('Identical retry and check return receipt without update', () async {
       firestore.transactionData = funded();
@@ -436,20 +443,27 @@ void main() {
       expect(firestore.updates, isEmpty);
     });
 
-    test('Different fundraiser and work party are conflicts without update', () async {
-      for (final receipt in [
-        funded({...fields, 'targetRupiah': 76000}),
-        _document(meetingPoint: 'Balai warga'),
-      ]) {
-        firestore.transactionData = receipt;
-        firestore.serverData = receipt;
-        expect((await repository.startFundraising(_uid, _id, action)).conflict,
-            isTrue);
-        expect((await repository.checkFundraising(_uid, _id, action))?.conflict,
-            isTrue);
-      }
-      expect(firestore.updates, isEmpty);
-    });
+    test(
+      'Different fundraiser and work party are conflicts without update',
+      () async {
+        for (final receipt in [
+          funded({...fields, 'targetRupiah': 76000}),
+          _document(meetingPoint: 'Balai warga'),
+        ]) {
+          firestore.transactionData = receipt;
+          firestore.serverData = receipt;
+          expect(
+            (await repository.startFundraising(_uid, _id, action)).conflict,
+            isTrue,
+          );
+          expect(
+            (await repository.checkFundraising(_uid, _id, action))?.conflict,
+            isTrue,
+          );
+        }
+        expect(firestore.updates, isEmpty);
+      },
+    );
 
     test('Uncertain commit reconciles confirmed server receipt', () async {
       firestore.commitErrors.add('failed-precondition');
@@ -465,8 +479,10 @@ void main() {
     test('Wrong owner cannot start, check, or read fundraising', () async {
       firestore.transactionData = funded();
       firestore.serverData = funded();
-      await expectLater(repository.startFundraising('other', _id, action),
-          throwsA(isA<FundraisingRejection>()));
+      await expectLater(
+        repository.startFundraising('other', _id, action),
+        throwsA(isA<FundraisingRejection>()),
+      );
       expect(await repository.checkFundraising('other', _id, action), isNull);
       expect(await repository.getOwn('other', _id), isNull);
       expect(firestore.updates, isEmpty);
@@ -517,6 +533,76 @@ void main() {
     };
 
     const reviewPath = '$_path/cleanupReviews/$attemptId';
+
+    test('Published fundraising accepts evidence', () async {
+      final published = {
+        ..._document(meetingPoint: 'Balai warga'),
+        'action': {
+          'kind': 'galang_dana',
+          'targetRupiah': 75000,
+          'costBreakdown': [
+            {'description': 'Kantong', 'amountRupiah': 75000},
+          ],
+          'deadlineAt': Timestamp.fromDate(
+            _scheduledAt.add(const Duration(days: 7)),
+          ),
+          'timeZone': 'WIB',
+        },
+        'fundraisingListingId': 'Abcdefghij1234567890',
+        'fundraisingPublishedAt': Timestamp.fromDate(
+          _scheduledAt.subtract(const Duration(minutes: 1)),
+        ),
+      };
+      firestore.transactionData = published;
+      firestore.serverData = published;
+      firestore.afterTransaction = () => firestore.serverData = {
+        ...published,
+        'status': awaitingVerificationStatus,
+        'cleanupEvidence': {
+          'photoPath': photoPath,
+          'capturedAt': Timestamp.fromDate(_scheduledAt),
+          'submittedAt': Timestamp.fromDate(
+            _scheduledAt.add(const Duration(minutes: 1)),
+          ),
+          'distanceMeters': draft.distanceMeters,
+          'accuracyMeters': draft.accuracyMeters,
+        },
+      };
+      final result = await repository.submitCleanupEvidence(_uid, _id, draft);
+      expect(result.report.status, awaitingVerificationStatus);
+      expect(firestore.updates, hasLength(1));
+    });
+
+    test(
+      'Unpublished fundraising and capture before publication reject',
+      () async {
+        final fundraising = {
+          ..._document(meetingPoint: 'Balai warga'),
+          'action': {'kind': 'galang_dana'},
+          'fundraisingListingId': 'Abcdefghij1234567890',
+        };
+        firestore.transactionData = fundraising;
+        firestore.serverData = fundraising;
+        await expectLater(
+          repository.submitCleanupEvidence(_uid, _id, draft),
+          throwsA(isA<CleanupEvidenceRejection>()),
+        );
+        final published = {
+          ...fundraising,
+          'fundraisingPublishedAt': Timestamp.fromDate(
+            _scheduledAt.add(const Duration(minutes: 1)),
+          ),
+        };
+        firestore.transactionData = published;
+        firestore.serverData = published;
+        await expectLater(
+          repository.submitCleanupEvidence(_uid, _id, draft),
+          throwsA(isA<CleanupEvidenceRejection>()),
+        );
+        expect(firestore.updates, isEmpty);
+        expect(storage.uploads, isEmpty);
+      },
+    );
 
     test(
       'Initial upload retry compares bytes, not just matching size',

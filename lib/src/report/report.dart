@@ -96,6 +96,8 @@ class SavedReport {
     required this.photoPath,
     this.action,
     this.fundraisingAction,
+    this.fundraisingListingId,
+    this.fundraisingPublishedAt,
     this.cleanupEvidence,
     this.cleanupRejection,
   });
@@ -111,6 +113,8 @@ class SavedReport {
   final String? photoPath;
   final WorkPartyAction? action;
   final FundraisingAction? fundraisingAction;
+  final String? fundraisingListingId;
+  final DateTime? fundraisingPublishedAt;
   final CleanupEvidence? cleanupEvidence;
   final ({String note, DateTime decidedAt})? cleanupRejection;
 }

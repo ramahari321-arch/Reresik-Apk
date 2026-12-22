@@ -171,7 +171,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 ),
               ],
             if (widget.evidenceServices case final services?
-                when report.action != null && widget.cleanupAttempt != null)
+                when (report.action != null ||
+                        report.fundraisingAction != null &&
+                            report.fundraisingListingId != null &&
+                            report.fundraisingPublishedAt != null) &&
+                    widget.cleanupAttempt != null)
               ReportCleanupSection(
                 key: ValueKey((
                   report.status,

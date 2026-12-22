@@ -7,6 +7,7 @@ import 'report.dart';
 import 'report_photo_client.dart';
 import 'work_party_action.dart';
 import 'fundraising_action.dart';
+import '../fundraising/fundraising_listing.dart';
 
 const _pageSize = 20;
 const _server = GetOptions(source: Source.server);
@@ -601,16 +602,25 @@ class FirebaseReportRepository
         (status == cleanupRejectedStatus &&
             evidence is Map &&
             evidence['photoPath'] == draft.replacesPhotoPath);
-    if (data?['uid'] != uid ||
-        !eligible ||
-        action is! Map<String, dynamic> ||
-        action['kind'] != WorkPartyAction.kind ||
-        action['scheduledAt'] is! Timestamp ||
-        draft.photo.capturedAt.isBefore(
+    final workParty =
+        action is Map<String, dynamic> &&
+        action['kind'] == WorkPartyAction.kind &&
+        action['scheduledAt'] is Timestamp &&
+        !draft.photo.capturedAt.isBefore(
           (action['scheduledAt'] as Timestamp).toDate(),
-        )) {
+        );
+    final fundraising =
+        action is Map<String, dynamic> &&
+        action['kind'] == FundraisingAction.kind &&
+        data?['fundraisingListingId'] is String &&
+        isFundraisingListingId(data!['fundraisingListingId']) &&
+        data['fundraisingPublishedAt'] is Timestamp &&
+        !draft.photo.capturedAt.isBefore(
+          (data['fundraisingPublishedAt'] as Timestamp).toDate(),
+        );
+    if (data?['uid'] != uid || !eligible || !(workParty || fundraising)) {
       throw const CleanupEvidenceRejection(
-        'Bukti hanya untuk kerja bakti yang sudah dijadwalkan dan tiba waktunya.',
+        'Bukti hanya untuk kerja bakti terjadwal atau kampanye terbit yang memenuhi syarat.',
       );
     }
   }
@@ -696,6 +706,12 @@ class FirebaseReportRepository
       action: committedAction ?? _readAction(data['action']),
       fundraisingAction:
           committedFundraising ?? _readFundraising(data['action']),
+      fundraisingListingId: data['fundraisingListingId'] is String
+          ? data['fundraisingListingId'] as String
+          : null,
+      fundraisingPublishedAt: data['fundraisingPublishedAt'] is Timestamp
+          ? (data['fundraisingPublishedAt'] as Timestamp).toDate()
+          : null,
       cleanupEvidence: _readCleanupEvidence(data['cleanupEvidence']),
       cleanupRejection: rejection,
     );

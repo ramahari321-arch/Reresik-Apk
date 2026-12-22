@@ -104,7 +104,14 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
   String? _error;
 
   CleanupEvidenceAttempt get _attempt => widget.attempt;
-  bool get _due => !widget.report.action!.scheduledAt.isAfter(DateTime.now());
+  bool get _due {
+    final action = widget.report.action;
+    if (action != null) return !action.scheduledAt.isAfter(DateTime.now());
+    return widget.report.fundraisingAction != null &&
+        widget.report.fundraisingListingId != null &&
+        widget.report.fundraisingPublishedAt != null;
+  }
+
   bool get _foreground =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
@@ -125,9 +132,9 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
   void _watchSchedule() {
     _scheduleTimer?.cancel();
     if (_due || widget.report.cleanupEvidence != null) return;
-    final remaining = widget.report.action!.scheduledAt.difference(
-      DateTime.now(),
-    );
+    final action = widget.report.action;
+    if (action == null) return;
+    final remaining = action.scheduledAt.difference(DateTime.now());
     const day = Duration(days: 1);
     _scheduleTimer = Timer(remaining > day ? day : remaining, () {
       setState(() {});

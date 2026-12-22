@@ -76,6 +76,9 @@ class FirebaseFundraisingListingRepository
       await _firestore.runTransaction<void>((transaction) async {
         final data = _ownedReport(await transaction.get(report), ownerUid);
         if (_pointer(data) != null) return;
+        if (data.containsKey('fundraisingPublishedAt')) {
+          throw const FundraisingSharingRejection();
+        }
         final action = data['action'];
         if (data['status'] != actionInProgressStatus ||
             action is! Map<String, dynamic> ||
@@ -91,7 +94,10 @@ class FirebaseFundraisingListingRepository
             (action['targetRupiah'] as int) > fundraisingAmountLimit) {
           throw const FundraisingSharingRejection();
         }
-        transaction.update(report, {'fundraisingListingId': listingId});
+        transaction.update(report, {
+          'fundraisingListingId': listingId,
+          'fundraisingPublishedAt': FieldValue.serverTimestamp(),
+        });
         transaction.set(link, {'reportId': reportId});
         transaction.set(
           listing,

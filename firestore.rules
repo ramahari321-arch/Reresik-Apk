@@ -115,9 +115,10 @@ service cloud.firestore {
         && before.uid == request.auth.uid && before.status == 'Aksi Berjalan'
         && before.action.kind == 'galang_dana'
         && before.action.deadlineAt > request.time
-        && !before.keys().hasAny(['fundraisingListingId'])
-        && after.diff(before).affectedKeys().hasOnly(['fundraisingListingId'])
+        && !before.keys().hasAny(['fundraisingListingId', 'fundraisingPublishedAt'])
+        && after.diff(before).affectedKeys().hasOnly(['fundraisingListingId', 'fundraisingPublishedAt'])
         && after.fundraisingListingId == id
+        && after.fundraisingPublishedAt == request.time
         && !exists(fundraisingListingPath(id))
         && !exists(fundraisingLinkPath(id))
         && getAfter(fundraisingLinkPath(id)).data == {'reportId': reportId}
@@ -150,7 +151,7 @@ service cloud.firestore {
       return id is string && id.matches('[a-zA-Z0-9]{20}');
     }
 
-    function validCleanupEvidence(evidence, reportId, scheduledAt) {
+    function validCleanupEvidence(evidence, reportId, earliestAt) {
       let fields = ['photoPath', 'capturedAt', 'submittedAt', 'distanceMeters', 'accuracyMeters'];
       let prefix = 'reports/' + request.auth.uid + '/' + reportId + '/evidence/';
       return evidence is map && evidence.keys().hasOnly(fields) && evidence.keys().hasAll(fields)
@@ -158,7 +159,7 @@ service cloud.firestore {
         && evidence.photoPath[0:prefix.size()] == prefix
         && evidence.photoPath[prefix.size():].matches('[a-zA-Z0-9]{20}/after[.]jpg')
         && evidence.submittedAt == request.time
-        && evidence.capturedAt is timestamp && evidence.capturedAt >= scheduledAt
+        && evidence.capturedAt is timestamp && evidence.capturedAt >= earliestAt
         && evidence.capturedAt <= request.time + duration.value(5, 'm')
         && evidence.distanceMeters is number && evidence.distanceMeters >= 0
         && evidence.distanceMeters <= 20100000
@@ -340,13 +341,19 @@ service cloud.firestore {
           || validFundraising(request.resource.data.action));
       allow update: if ownsId(reportId)
         && resource.data.uid == request.auth.uid
-        && resource.data.action.kind == 'kerja_bakti'
-        && resource.data.action.scheduledAt is timestamp
-        && resource.data.action.scheduledAt <= request.time
+        && (resource.data.action.kind == 'kerja_bakti'
+          && resource.data.action.scheduledAt is timestamp
+          && resource.data.action.scheduledAt <= request.time
+          && validCleanupEvidence(request.resource.data.cleanupEvidence, reportId,
+            resource.data.action.scheduledAt)
+          || resource.data.action.kind == 'galang_dana'
+          && validListingId(resource.data.fundraisingListingId)
+          && resource.data.fundraisingPublishedAt is timestamp
+          && resource.data.fundraisingPublishedAt <= request.time
+          && validCleanupEvidence(request.resource.data.cleanupEvidence, reportId,
+            resource.data.fundraisingPublishedAt))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cleanupEvidence'])
         && request.resource.data.status == 'Menunggu Verifikasi'
-        && validCleanupEvidence(request.resource.data.cleanupEvidence, reportId,
-          resource.data.action.scheduledAt)
         && ((resource.data.status == 'Aksi Berjalan'
             && !resource.data.keys().hasAny(['cleanupEvidence']))
           || (resource.data.status == 'Bukti Ditolak'

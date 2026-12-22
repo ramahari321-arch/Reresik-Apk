@@ -153,12 +153,17 @@ function createHandler({ auth, firestore, bucket }) {
         // Camera capture time cannot be trusted by this endpoint. Firestore commit
         // must verify capturedAt against immutable review decidedAt.
       }
+      const workParty = report?.action?.kind === 'kerja_bakti';
+      const fundraising = report?.action?.kind === 'galang_dana' &&
+        /^[A-Za-z0-9]{20}$/.test(report.fundraisingListingId || '') &&
+        report.fundraisingPublishedAt?.toDate?.() instanceof Date;
       if (kind === 'after' && own && req.method === 'PUT' &&
-          !matchingRetry && (report?.action?.kind !== 'kerja_bakti' ||
+          !matchingRetry && (!(workParty || fundraising) ||
           !['Aksi Berjalan', 'Bukti Ditolak'].includes(report.status)))
         fail(403, 'Action not eligible');
       if (kind === 'after' && own && req.method === 'PUT' && !matchingRetry) {
-        const due = report.action.scheduledAt?.toDate?.();
+        const due = workParty ? report.action.scheduledAt?.toDate?.() :
+          report.fundraisingPublishedAt?.toDate?.();
         if (!(due instanceof Date) || due.getTime() > Date.now()) fail(403, 'Action not due');
       }
       if (kind === 'after' && own && req.method === 'GET' && report?.cleanupEvidence?.photoPath !== path)

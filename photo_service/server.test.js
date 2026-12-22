@@ -79,6 +79,16 @@ test('synthetic HTTP auth, immutable bytes, role, current status, tokenless GCS 
     assert.equal((await request(`after/${attempt}`, 'PUT', uid, image)).status, 204);
     record.cleanupEvidence = { photoPath: after };
     assert.equal((await request(`after/${attempt}`, 'GET', uid)).status, 200);
+    record.cleanupEvidence = null;
+    record.action = { kind: 'galang_dana' };
+    assert.equal((await request(`after/${attempt}`, 'PUT', uid, image)).status, 403);
+    record.fundraisingListingId = 'Abcdefghij1234567890';
+    record.fundraisingPublishedAt = { toDate: () => new Date(0) };
+    assert.equal((await request(`after/${attempt}`, 'PUT', uid, image)).status, 204);
+    record.action = { kind: 'kerja_bakti', scheduledAt: { toDate: () => new Date(0) } };
+    delete record.fundraisingListingId;
+    delete record.fundraisingPublishedAt;
+    record.cleanupEvidence = { photoPath: after };
     record.status = 'Bukti Ditolak';
     assert.equal((await request(`after/${attempt}`, 'PUT', uid, image)).status, 403);
     review = { decision: 'rejected', evidence: { photoPath: after }, decidedAt: { toDate: () => new Date(0) } };
