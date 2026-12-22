@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../fundraising/fundraising_listing.dart';
+import '../fundraising/simulated_disbursement.dart';
+import '../fundraising/simulated_disbursement_section.dart';
 import '../sharing/report_sharing_section.dart';
 import '../sharing/work_party_enrollment.dart';
 import 'decode_report_photo.dart';
@@ -24,6 +26,7 @@ class ReportDetailScreen extends StatefulWidget {
     this.sharing,
     this.enrollments,
     this.fundraisingListings,
+    this.disbursements,
   });
 
   final String uid;
@@ -34,6 +37,7 @@ class ReportDetailScreen extends StatefulWidget {
   final ReportSharingState Function()? sharing;
   final WorkPartyEnrollmentRepository? enrollments;
   final FundraisingListingRepository? fundraisingListings;
+  final SimulatedDisbursementRepository? disbursements;
 
   @override
   State<ReportDetailScreen> createState() => _ReportDetailScreenState();
@@ -121,6 +125,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             ),
             const SizedBox(height: 8),
             Text('Status: ${report.status}'),
+            if (report.fundraisingListingId != null &&
+                widget.disbursements != null)
+              SimulatedDisbursementSection(
+                key: ValueKey((report.id, widget.uid, widget.disbursements)),
+                reportId: report.id,
+                repository: widget.disbursements!,
+              ),
             if ((report.action != null || report.fundraisingAction != null) &&
                 _error == null)
               Align(

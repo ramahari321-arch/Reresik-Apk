@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fundraising/fundraising_feed.dart';
 import '../fundraising/fundraising_listing.dart';
+import '../fundraising/simulated_disbursement.dart';
 import '../fundraising/simulated_donation.dart';
 import '../fundraising/simulated_donation_history.dart';
 import '../fundraising/my_simulated_donations.dart';
@@ -46,6 +47,7 @@ class ReresikShell extends StatefulWidget {
     this.fundraisingListings,
     this.donations,
     this.donationHistory,
+    this.disbursements,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -60,6 +62,7 @@ class ReresikShell extends StatefulWidget {
   final FundraisingListingRepository? fundraisingListings;
   final SimulatedDonationRepository? donations;
   final SimulatedDonationHistoryRepository? donationHistory;
+  final SimulatedDisbursementRepository? disbursements;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -286,6 +289,7 @@ class _ReresikShellState extends State<ReresikShell> {
             _cleanupAttempts.putIfAbsent(id, CleanupEvidenceAttempt.new),
         enrollments: widget.enrollments,
         fundraisingListings: widget.fundraisingListings,
+        disbursements: widget.disbursements,
         sharing: listings == null
             ? null
             : () => _sharing.putIfAbsent(

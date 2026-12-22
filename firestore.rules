@@ -323,6 +323,13 @@ service cloud.firestore {
       allow get: if ownsId(reportId)
         && (resource == null || resource.data.uid == request.auth.uid);
       allow get: if isAdmin() && resource.data.status == 'Menunggu Verifikasi';
+      // Admin must read a completed campaign before recording its private
+      // simulated disbursement; other completed reports stay private.
+      allow get: if isAdmin() && resource.data.status == 'Selesai'
+        && resource.data.action.kind == 'galang_dana'
+        && validListingId(resource.data.fundraisingListingId)
+        && resource.data.fundraisingPublishedAt is timestamp
+        && resource.data.cleanupEvidence is map;
       allow list: if request.auth != null
         && resource.data.uid == request.auth.uid
         && request.query.limit is int
@@ -439,6 +446,31 @@ service cloud.firestore {
       allow get: if validListingId(attemptId) && (ownsId(reportId) || isAdmin());
       allow create: if isAdmin() && reviewsCleanup(reportId, attemptId,
         get(reportPath(reportId)).data, getAfter(reportPath(reportId)).data, request.resource.data);
+    }
+
+    match /reports/{reportId}/simulatedDisbursements/{recordId} {
+      function validSimulatedDisbursement() {
+        let report = get(reportPath(reportId)).data;
+        let listing = get(fundraisingListingPath(report.fundraisingListingId)).data;
+        return validListingId(report.fundraisingListingId)
+          && report.status == 'Selesai' && report.uid != request.auth.uid
+          && report.action.kind == 'galang_dana'
+          && report.cleanupEvidence is map
+          && report.fundraisingPublishedAt is timestamp
+          && listing.donatedRupiah is int && listing.donationCount is int
+          && listing.donationCount > 0 && listing.targetRupiah is int
+          && listing.donatedRupiah > 0 && listing.donatedRupiah <= listing.targetRupiah
+          && request.resource.data.amountRupiah == listing.donatedRupiah;
+      }
+      allow get: if recordId == 'record' && request.auth != null
+        && (isAdmin() || (ownsId(reportId)
+          && get(reportPath(reportId)).data.uid == request.auth.uid));
+      allow create: if recordId == 'record' && isAdmin()
+        && request.resource.data.keys().hasOnly(['amountRupiah', 'adminUid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['amountRupiah', 'adminUid', 'createdAt'])
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && validSimulatedDisbursement();
     }
 
     match /workPartyListings/{listingId} {

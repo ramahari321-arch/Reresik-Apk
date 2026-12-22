@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fundraising/simulated_disbursement.dart';
+import '../fundraising/simulated_disbursement_section.dart';
+
 import 'cleanup_review.dart';
 import 'decode_report_photo.dart';
 import 'report.dart';
@@ -13,6 +16,7 @@ class AdminCleanupScreen extends StatefulWidget {
     super.key,
     required this.uid,
     required this.reviews,
+    this.disbursements,
     required this.isCurrent,
     required this.onClose,
     required this.onDenied,
@@ -22,6 +26,7 @@ class AdminCleanupScreen extends StatefulWidget {
 
   final String uid;
   final CleanupReviewRepository reviews;
+  final SimulatedDisbursementRepository? disbursements;
   final bool Function() isCurrent;
   final VoidCallback onClose;
   final void Function({required bool reloadQueue}) onDenied;
@@ -36,6 +41,7 @@ class AdminCleanupScreen extends StatefulWidget {
 class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
   final _items = <String, PendingCleanup>{};
   final _note = TextEditingController();
+  final _disbursementReport = TextEditingController();
   ReportCursor? _next;
   PendingCleanup? _selected;
   CleanupReviewIntent? _intent;
@@ -43,6 +49,8 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
   ui.Image? _after;
   bool _busy = false;
   bool _confirm = false;
+  bool _showDisbursement = false;
+  String? _selectedDisbursementId;
   String? _error;
   String? _notice;
 
@@ -66,6 +74,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
     _before?.dispose();
     _after?.dispose();
     _note.dispose();
+    _disbursementReport.dispose();
     super.dispose();
   }
 
@@ -285,6 +294,42 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
               Semantics(liveRegion: true, child: Text(error)),
             if (_notice case final notice?)
               Semantics(liveRegion: true, child: Text(notice)),
+            if (widget.disbursements != null)
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(
+                        () => _showDisbursement = !_showDisbursement,
+                      ),
+                child: const Text('Pencairan simulasi kampanye'),
+              ),
+            if (_showDisbursement && widget.disbursements != null) ...[
+              const Text(
+                'Masukkan ID laporan kampanye yang bukti pembersihannya telah disetujui.',
+              ),
+              TextField(
+                controller: _disbursementReport,
+                decoration: const InputDecoration(
+                  labelText: 'ID laporan kampanye',
+                ),
+                onSubmitted: (value) =>
+                    setState(() => _selectedDisbursementId = value.trim()),
+              ),
+              OutlinedButton(
+                onPressed: () => setState(
+                  () =>
+                      _selectedDisbursementId = _disbursementReport.text.trim(),
+                ),
+                child: const Text('Buka kampanye untuk pencairan simulasi'),
+              ),
+              if (_selectedDisbursementId case final id? when id.isNotEmpty)
+                SimulatedDisbursementSection(
+                  key: ValueKey(id),
+                  reportId: id,
+                  repository: widget.disbursements!,
+                  adminUid: widget.uid,
+                ),
+            ],
             if (_selected case final item?)
               ..._detail(context, item)
             else ...[

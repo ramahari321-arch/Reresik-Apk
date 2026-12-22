@@ -109,6 +109,13 @@ async function main() {
       evidence:beforeReview,decision:str(decision),note:str(note),adminUid:str(reviewer.localId)}},
       updateTransforms:[{fieldPath:'decidedAt',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}},
   ];
+  const payoutPath=`${reportPath}/simulatedDisbursements/record`;
+  const payoutName=`${project}${payoutPath}`;
+  const payout=(tokenAmount,uid=reviewer.localId)=>({writes:[{
+    update:{name:payoutName,fields:{amountRupiah:int(tokenAmount),adminUid:str(uid)}},
+    updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],
+    currentDocument:{exists:false}}]});
+  await expect(await req(':commit',reviewerToken,'POST',payout(800)),403,'payout before review denied');
   await expect(await commit(decisionWrite('approved','Selesai'),other.idToken),403,'non-admin cannot approve campaign');
   await expect(await commit(decisionWrite('approved','Bukti Ditolak'),reviewerToken),403,'mismatched review status denied');
   await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)]),403,'second publication denied');
@@ -178,6 +185,18 @@ async function main() {
   const approved=(await (await req(reportPath,owner.idToken)).json()).fields;
   assert.equal(approved.status.stringValue,'Selesai');
   assert(!('simulatedDisbursement' in approved),'approval is not disbursement');
+  await expect(await req(reportPath,reviewerToken),200,'admin reads completed campaign for payout');
+  await expect(await req(reportPath,other.idToken),403,'donor cannot read completed campaign');
+  await expect(await req(':commit',owner.idToken,'POST',payout(800,owner.localId)),403,'owner cannot record payout');
+  await expect(await req(':commit',other.idToken,'POST',payout(800,other.localId)),403,'donor cannot record payout');
+  await expect(await req(':commit',reviewerToken,'POST',payout(0)),403,'zero payout denied');
+  await expect(await req(':commit',reviewerToken,'POST',payout(799)),403,'wrong amount denied');
+  await expect(await req(':commit',reviewerToken,'POST',payout(800)),200,'admin records simulated payout');
+  const payoutRead=await req(payoutPath,owner.idToken);
+  assert.equal(payoutRead.status,200,await payoutRead.clone().text());
+  assert.equal((await payoutRead.json()).fields.amountRupiah.integerValue,'800');
+  await expect(await req(payoutPath,other.idToken),403,'donor cannot read payout');
+  await expect(await req(':commit',reviewerToken,'POST',payout(800)),409,'duplicate payout denied');
   await expect(await commit(decisionWrite('approved','Selesai'),reviewerToken),403,'duplicate review denied');
   await expect(await req(donationPath,owner.idToken),403,'owner cannot read donor note');
   await expect(await req(':commit',other.idToken,'POST',donation(700)),403,'duplicate create denied');

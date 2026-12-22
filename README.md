@@ -60,6 +60,13 @@ sejak fitur riwayat tersedia. Item riwayat membuka ringkasan kampanye;
 catatan donasi lama tetap ada di detail kampanye, tetapi belum diindeks
 ke riwayat. Bukan pembayaran atau saldo sungguhan.
 
+Setelah bukti pembersihan kampanye disetujui admin, admin dapat membuka
+**Pencairan simulasi kampanye**, memasukkan ID laporan, lalu mengonfirmasi
+catatan sekali. Nominal mengikuti progres agregat donasi simulasi sejak
+fitur progres tersedia dan harus lebih dari nol; tidak mewakili donasi lama.
+Pemilik melihat catatan privat di detail laporannya. Ini hanya pencatatan
+simulasi: tanpa rekening, saldo, atau transfer nyata.
+
 Setelah jadwal kerja bakti tiba, pemilik membuka detail dari **Aksi Saya** atau
 **Peta** dan memilih **Ambil bukti pembersihan**. Tekan **Ambil foto sesudah**
 untuk memotret dan meminta pembacaan GPS baru. Tidak ada pilihan galeri atau
