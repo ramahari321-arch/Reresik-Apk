@@ -22,8 +22,20 @@ async function account(label) {
   assert.equal(response.status,200,await response.clone().text());
   return response.json();
 }
+async function adminToken(uid) {
+  const now=Math.floor(Date.now()/1000), encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token=[encode({alg:'none',typ:'JWT'}),encode({iss:'test@example.test',
+    aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    uid,sub:'test@example.test',iat:now,exp:now+3600,claims:{admin:true}})].join('.')+'.';
+  const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,returnSecureToken:true})});
+  assert.equal(response.status,200,await response.clone().text());
+  return (await response.json()).idToken;
+}
 async function main() {
   const [owner,other]=await Promise.all([account('owner'),account('other')]);
+  const reviewer=await account('reviewer');
+  const reviewerToken=await adminToken(reviewer.localId);
   const reportId=`${owner.localId}_00000000000000000001`;
   const name=`${project}/reports/${reportId}`;
   const reportPath=`/reports/${reportId}`;
@@ -77,6 +89,28 @@ async function main() {
   await expect(await commit([evidenceWrite(evidence(new Date()))],other.idToken),403,'foreign evidence denied');
   await expect(await commit([evidenceWrite(evidence(new Date()))]),200,'published campaign evidence accepted');
   assert.equal((await (await req(reportPath,owner.idToken)).json()).fields.status.stringValue,'Menunggu Verifikasi');
+  const queued=await req(reportPath,other.idToken);
+  await expect(queued,403,'non-admin cannot inspect awaiting campaign');
+  const fakeReceipt=`${reportPath}/cleanupReviews/${evidenceId}`;
+  await expect(await commit([{update:{name,fields:{status:str('Selesai')}},
+    updateMask:{fieldPaths:['status']},currentDocument:{exists:true}}]),403,'owner cannot approve own evidence');
+  await expect(await req(fakeReceipt,other.idToken),403,'non-admin cannot inspect review receipt');
+  const adminQueue=await req(':runQuery',reviewerToken,'POST',{structuredQuery:{
+    from:[{collectionId:'reports'}],where:{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:str('Menunggu Verifikasi')}},
+    orderBy:[{field:{fieldPath:'cleanupEvidence.submittedAt'},direction:'ASCENDING'}],limit:21}});
+  assert.equal(adminQueue.status,200,await adminQueue.clone().text());
+  assert((await adminQueue.json()).some(row=>row.document?.name===name),'admin sees campaign in queue');
+  const adminView=await req(reportPath,reviewerToken);
+  assert.equal(adminView.status,200,await adminView.clone().text());
+  const beforeReview=(await adminView.json()).fields.cleanupEvidence;
+  const decisionWrite=(decision,status,note='')=>[
+    {update:{name,fields:{status:str(status)}},updateMask:{fieldPaths:['status']},currentDocument:{exists:true}},
+    {update:{name:`${name}/cleanupReviews/${evidenceId}`,fields:{
+      evidence:beforeReview,decision:str(decision),note:str(note),adminUid:str(reviewer.localId)}},
+      updateTransforms:[{fieldPath:'decidedAt',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}},
+  ];
+  await expect(await commit(decisionWrite('approved','Selesai'),other.idToken),403,'non-admin cannot approve campaign');
+  await expect(await commit(decisionWrite('approved','Bukti Ditolak'),reviewerToken),403,'mismatched review status denied');
   await expect(await commit([pointerWrite,linkWrite,listingWrite(summary)]),403,'second publication denied');
   await expect(await req(`${listingPath}?updateMask.fieldPaths=targetRupiah`,owner.idToken,'PATCH',
     {fields:{targetRupiah:int(999)}}),403,'summary immutable');
@@ -140,6 +174,11 @@ async function main() {
   assert.equal(updatedFields.donatedRupiah.integerValue,'800');
   assert.equal(updatedFields.donationCount.integerValue,'2');
   assert(!JSON.stringify(updatedFields).includes(other.localId),'public progress has no donor id');
+  await expect(await commit(decisionWrite('approved','Selesai'),reviewerToken),200,'admin approves campaign evidence atomically');
+  const approved=(await (await req(reportPath,owner.idToken)).json()).fields;
+  assert.equal(approved.status.stringValue,'Selesai');
+  assert(!('simulatedDisbursement' in approved),'approval is not disbursement');
+  await expect(await commit(decisionWrite('approved','Selesai'),reviewerToken),403,'duplicate review denied');
   await expect(await req(donationPath,owner.idToken),403,'owner cannot read donor note');
   await expect(await req(':commit',other.idToken,'POST',donation(700)),403,'duplicate create denied');
   await expect(await req(`${donationPath}?updateMask.fieldPaths=amountRupiah`,other.idToken,'PATCH',

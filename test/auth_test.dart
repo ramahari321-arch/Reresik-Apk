@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:reresik/main.dart';
 import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/cleanup_review.dart';
+import 'package:reresik/src/report/fundraising_action.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/report_photo_client.dart';
+import 'package:reresik/src/report/work_party_action.dart';
 
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
@@ -96,7 +98,7 @@ class _Reviews extends FakeReportRepository implements CleanupReviewRepository {
   }
 }
 
-PendingCleanup _pending() {
+PendingCleanup _pending({bool fundraising = false}) {
   final now = DateTime.utc(2027);
   return (
     ownerUid: 'owner',
@@ -110,6 +112,16 @@ PendingCleanup _pending() {
       capturedAt: now,
       createdAt: now,
       photoPath: null,
+      fundraisingAction: fundraising
+          ? FundraisingAction(
+              targetRupiah: 10000,
+              costBreakdown: [
+                FundraisingCost(description: 'Kantong', amountRupiah: 10000),
+              ],
+              deadlineAt: now.add(const Duration(days: 7)),
+              timeZone: WorkPartyTimeZone.wib,
+            )
+          : null,
       cleanupEvidence: CleanupEvidence(
         photoPath: 'after.jpg',
         capturedAt: now,
@@ -244,6 +256,25 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Admin queue labels campaign and approval does not claim disbursement',
+    (tester) async {
+      final auth = _AdminAuth();
+      final item = _pending(fundraising: true);
+      final repository = _Reviews()..detail = item;
+      repository.queue.complete((items: [item], next: null));
+      await _mount(tester, auth, repository);
+      auth.refreshed.complete(true);
+      await _tap(tester, find.text('Admin'));
+      expect(find.textContaining('Kampanye dana simulasi'), findsOneWidget);
+      await _tap(tester, find.text('Plastik · Kecil'));
+      expect(
+        find.textContaining('Persetujuan bukti bukan pencairan dana.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('New UID checks role while previous forced refresh waits', (
     tester,

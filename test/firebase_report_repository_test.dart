@@ -534,6 +534,47 @@ void main() {
 
     const reviewPath = '$_path/cleanupReviews/$attemptId';
 
+    test(
+      'Admin approves campaign evidence without writing disbursement',
+      () async {
+        final campaign = {
+          ...confirmed(attemptId),
+          'action': {
+            'kind': 'galang_dana',
+            'targetRupiah': 75000,
+            'costBreakdown': [
+              {'description': 'Kantong', 'amountRupiah': 75000},
+            ],
+            'deadlineAt': Timestamp.fromDate(
+              _scheduledAt.add(const Duration(days: 7)),
+            ),
+            'timeZone': 'WIB',
+          },
+          'fundraisingListingId': 'Abcdefghij1234567890',
+          'fundraisingPublishedAt': Timestamp.fromDate(
+            _scheduledAt.subtract(const Duration(minutes: 1)),
+          ),
+        };
+        firestore.serverData = campaign;
+        firestore.transactionData = campaign;
+        final item = (await repository.getPendingCleanup(_id))!;
+        expect(item.report.fundraisingAction, isNotNull);
+        expect(
+          await repository.decideCleanup(
+            'reviewer',
+            item,
+            CleanupReviewIntent(CleanupDecision.approved, ''),
+            isCurrent: () => true,
+          ),
+          isTrue,
+        );
+        expect(firestore.updates.single.fields, {
+          FieldPath(const ['status']): cleanupCompletedStatus,
+        });
+        expect(firestore.sets.keys, [reviewPath]);
+      },
+    );
+
     test('Published fundraising accepts evidence', () async {
       final published = {
         ..._document(meetingPoint: 'Balai warga'),

@@ -300,10 +300,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
                     '${item.report.category} · ${item.report.volume}',
                   ),
                   subtitle: Text(
-                    formatReportDate(
-                      context,
-                      item.report.cleanupEvidence!.submittedAt,
-                    ),
+                    '${item.report.fundraisingAction != null ? 'Kampanye dana simulasi · ' : 'Kerja bakti · '}${formatReportDate(context, item.report.cleanupEvidence!.submittedAt)}',
                   ),
                   onTap: _busy ? null : () => _open(item),
                 ),
@@ -327,6 +324,10 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       Text(item.report.description),
+      if (item.report.fundraisingAction != null)
+        const Text(
+          'Bukti kampanye dana simulasi. Persetujuan bukti bukan pencairan dana.',
+        ),
       Text('Bukti dikirim: ${formatReportDate(context, evidence.submittedAt)}'),
       Text(
         'Jarak menurut perangkat: ${evidence.distanceMeters.toStringAsFixed(1)} m',
