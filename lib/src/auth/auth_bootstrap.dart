@@ -21,6 +21,20 @@ import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
 
+Uri? photoGatewayUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.pathSegments.any((segment) => segment == '.' || segment == '..')) {
+    return null;
+  }
+  return uri;
+}
+
 Future<
   ({
     AuthService auth,
@@ -109,9 +123,16 @@ initializeFirebase() async {
   );
   final firestore = _initializeFirestore(app);
   final auth = FirebaseAuth.instanceFor(app: app);
+  const photoUrl = String.fromEnvironment('RERESIK_PHOTO_URL');
+  // Do not send ID tokens to plaintext or malformed endpoints in cloud mode.
+  final securePhotoOrigin = photoGatewayUrl(photoUrl);
   return (
     auth: FirebaseAuthService(auth),
-    reports: _initializeReports(auth, firestore),
+    reports: _initializeReports(
+      auth,
+      firestore,
+      photoOrigin: securePhotoOrigin,
+    ),
     listings: firestore == null
         ? null
         : FirebaseWorkPartyListingRepository(firestore),

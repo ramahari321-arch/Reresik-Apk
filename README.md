@@ -181,10 +181,15 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    ```
 
     Opsional untuk web: `FIREBASE_AUTH_DOMAIN` jika berbeda dari `<projectId>.firebaseapp.com`.
-4. Gunakan Cloud Firestore `(default)` untuk fitur berbasis dokumen. Layanan
-   foto hanya diaktifkan pada emulator debug. Di mode cloud, unggah dan baca
-   foto serta verifikasi admin gagal dengan pesan konfigurasi; aplikasi tidak
-   memakai Storage SDK sebagai cadangan.
+4. Gunakan Cloud Firestore `(default)` untuk fitur berbasis dokumen. Mode cloud
+   menerima `RERESIK_PHOTO_URL` berupa URL dasar HTTPS gateway foto, misalnya
+   `https://<ref>.supabase.co/functions/v1/photo` (tanpa query, fragment, atau
+   kredensial URL). Path dasar dipertahankan; klien menambahkan
+   `/v1/reports/...`. Tanpa URL valid, unggah/baca foto
+   tetap gagal tertutup; aplikasi tidak memakai Storage SDK sebagai cadangan.
+   Gateway yang ada di `photo_service/` **hanya emulator** dan tidak dapat
+   dipakai sebagai gateway cloud. Jangan isi URL ini sebelum gateway produksi
+   teruji dan mendapat izin deploy. URL tidak memberi izin deploy atau build.
 5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
    Kerja bakti memerlukan `firestore.rules` yang mengizinkan transisi status
     dan berbagi satu kali, pembukaan pendaftaran, dan gabung. Emulator memakai

@@ -15,7 +15,7 @@ class ReportPhotoConflict extends ReportFailure {
 
 class ReportPhotoUnavailable extends ReportFailure {
   const ReportPhotoUnavailable()
-    : super('Layanan foto laporan hanya tersedia di emulator debug.');
+    : super('Layanan foto laporan belum dikonfigurasi.');
 }
 
 class ReportPhotoClient {
@@ -80,6 +80,7 @@ class ReportPhotoClient {
     if (token == null || token.isEmpty) throw const ReportPhotoAccessDenied();
     final uri = origin.replace(
       pathSegments: [
+        ...origin.pathSegments.where((segment) => segment.isNotEmpty),
         'v1',
         'reports',
         ownerUid,
