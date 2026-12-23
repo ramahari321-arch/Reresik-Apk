@@ -452,7 +452,8 @@ void main() {
     final camera = MapCamera.of(tester.element(find.byType(MarkerLayer)));
     expect(camera.center, LatLng(fix.latitude, fix.longitude));
     expect(camera.rotation, 0);
-    expect(find.byType(TileLayer), findsNothing);
+    expect(find.byType(TileLayer), findsOneWidget);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
     final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
     expect(map.options.interactionOptions.flags, InteractiveFlag.none);
     expect(

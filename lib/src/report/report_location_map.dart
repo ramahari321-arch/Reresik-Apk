@@ -5,6 +5,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/base_map.dart';
+
 const reportCorrectionLimit = 100.0;
 const reportCorrectionDistance = DistanceHaversine(roundResult: false);
 
@@ -98,6 +100,7 @@ class ReportLocationMap extends StatelessWidget {
                       key: ValueKey((anchor, options.initialZoom)),
                       options: options,
                       children: [
+                        const BaseMapTiles(),
                         CircleLayer(
                           circles: [
                             CircleMarker(
@@ -128,10 +131,20 @@ class ReportLocationMap extends StatelessWidget {
                     ),
                   ),
                 ),
+                const MapAttribution(),
                 PositionedDirectional(
                   top: 8,
                   end: 8,
-                  child: Text('↑ U', semanticsLabel: 'Utara di atas'),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surface.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('↑ U', semanticsLabel: 'Utara di atas'),
+                    ),
+                  ),
                 ),
                 Positioned(
                   left: pin.dx - _pinSize / 2,

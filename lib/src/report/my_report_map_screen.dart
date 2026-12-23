@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/base_map.dart';
 import 'report.dart';
 
 class MyReportMapScreen extends StatefulWidget {
@@ -149,7 +150,7 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                 ],
               ),
               const Text(
-                'Peta ilustratif · tanpa jalan atau peta dasar daring.',
+                'Latar peta butuh internet. Pin tetap tampil saat luring.',
               ),
               const SizedBox(height: 8),
               if (widget.repository == null)
@@ -177,7 +178,7 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                         initialCenter: center,
                         initialZoom: 12,
                         minZoom: 3,
-                        maxZoom: 18,
+                        maxZoom: 19,
                         backgroundColor: theme.colorScheme.surfaceContainerHigh,
                         interactionOptions: InteractionOptions(
                           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -185,7 +186,11 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                               CursorKeyboardRotationOptions.disabled(),
                         ),
                       ),
-                      children: [MarkerLayer(markers: pins)],
+                      children: [
+                        const BaseMapTiles(),
+                        MarkerLayer(markers: pins),
+                        const MapAttribution(),
+                      ],
                     ),
                   ),
                 ),

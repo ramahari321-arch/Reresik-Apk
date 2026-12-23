@@ -498,7 +498,7 @@ class _ReportScreenState extends State<ReportScreen>
         _coordinates(location),
         const SizedBox(height: 8),
         if (plottable) ...[
-          const Text('Peta lokal tanpa peta dasar · batas penyesuaian 100 m'),
+          const Text('Batas penyesuaian titik 100 m dari GPS'),
           const SizedBox(height: 4),
           ReportLocationMap(
             anchor: anchor,

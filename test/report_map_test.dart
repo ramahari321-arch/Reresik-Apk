@@ -82,7 +82,7 @@ void main() {
     await tester.tap(_tab('Peta'));
     await tester.pump();
     expect(find.text('Peta laporan saya'), findsOneWidget);
-    expect(find.textContaining('Peta ilustratif'), findsOneWidget);
+    expect(find.textContaining('Latar peta butuh internet'), findsOneWidget);
     await tester.tap(_tab('Peta'));
     await tester.pump();
     await tester.tap(_tab('Profil'));
@@ -92,7 +92,8 @@ void main() {
     expect(_pin(1), findsNothing);
     await _tap(tester, _tab('Peta'));
     expect(_pin(1), findsOneWidget);
-    expect(find.byType(TileLayer), findsNothing);
+    expect(find.byType(TileLayer), findsOneWidget);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
     expect(repository.listCalls, [(uid: 'member', after: null)]);
     expect(repository.detailCalls, isEmpty);
     expect(repository.photoCalls, isEmpty);

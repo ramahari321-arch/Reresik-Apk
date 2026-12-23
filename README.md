@@ -124,8 +124,14 @@ kotak masuk, tetapi undangan baru dan pendaftaran ditutup. Peserta masih
 melihat jadwal dan titik temu di **Aksi Diikuti**.
 
 Tab **Peta > Peta laporan saya** menampilkan pin dari koordinat laporan akun
-yang sedang masuk. **Peta ilustratif** memakai kisi lokal tanpa jalan, tile
-daring, atau permintaan izin GPS. Daftar pin tetap diambil dari server. Peta
+yang sedang masuk. Latar jalan di tab ini dan di formulir Lapor berasal dari
+OpenStreetMap, jadi butuh internet; tanpa internet, pin tetap tampil di latar
+polos. Server OpenStreetMap menerima alamat IP dan area peta yang dibuka, tetapi
+tidak menerima isi laporan atau akun. Tulisan **© OpenStreetMap contributors**
+wajib tetap terlihat, dan ubin peta tidak boleh diunduh massal untuk mode luring
+([aturan ubin](https://operations.osmfoundation.org/policies/tiles/)). Server
+gratis itu cocok untuk prototipe; ganti penyedia sebelum dipakai banyak orang.
+Tab Peta tidak meminta izin GPS. Daftar pin tetap diambil dari server. Peta
 mulai dari lokasi terbaru yang dapat ditampilkan. **Muat lebih banyak** menambah
 halaman tanpa menggeser peta; maksimal tiga halaman (60 laporan). Gunakan
 **Segarkan** untuk memulai lagi dari halaman pertama. Jika pemuatan gagal, pin
