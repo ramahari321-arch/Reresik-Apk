@@ -171,7 +171,7 @@ Langkah lengkap, termasuk gateway foto Supabase, akun admin, dan batas gratis,
 ada di [`docs/persiapan-cloud.md`](docs/persiapan-cloud.md).
 
 1. Buat atau pilih proyek di Firebase Console, lalu aktifkan **Authentication > Sign-in method > Email/Password**.
-2. Daftarkan aplikasi Android dengan application ID `com.example.reresik`, atau buat aplikasi Web untuk uji browser. Ambil konfigurasi klien dari aplikasi yang sesuai dengan target.
+2. Daftarkan aplikasi Android dengan application ID `com.fpmobile.reresik`, atau buat aplikasi Web untuk uji browser. Ambil konfigurasi klien dari aplikasi yang sesuai dengan target.
 3. Buat file `firebase.local.json` di luar repo. Isi dengan nilai dari konfigurasi aplikasi, bukan kunci service account:
 
    ```json

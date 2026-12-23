@@ -29,10 +29,10 @@ New-Item -ItemType Directory -Force "$HOME\reresik-rahasia"
 |---|---|---|
 | Kunci service account Firebase (JSON) | **Ya** | folder rahasia, lalu secret Edge Function |
 | Kunci `sb_secret_...` Supabase | **Ya** | secret Edge Function saja |
-| Konfigurasi klien Firebase (`apiKey`, `appId`, ...) | Tidak, ikut terpasang di aplikasi | `../firebase.local.json` |
-| URL gateway | Tidak | `../firebase.local.json` |
+| Konfigurasi klien Firebase (`apiKey`, `appId`, ...) | Tidak, ikut terpasang di aplikasi | `../firebase.android.local.json` |
+| URL gateway | Tidak | `../firebase.android.local.json` |
 
-Kunci rahasia tidak boleh masuk `firebase.local.json`, sebab isi berkas itu
+Kunci rahasia tidak boleh masuk `firebase.android.local.json`, sebab isi berkas itu
 tertanam di aplikasi. Jangan pula menempelkannya di chat, tangkapan layar, atau
 GitHub. Bila bocor, cabut di konsol masing-masing dan buat yang baru.
 
@@ -43,11 +43,11 @@ GitHub. Bila bocor, cabut di konsol masing-masing dan buat yang baru.
 3. **Firestore Database**: buat database `(default)` dalam **production mode**.
    Lokasi tidak dapat diubah setelah dibuat; pilih yang dekat, misalnya Jakarta.
 4. **Project settings > Your apps**: daftarkan aplikasi Android dengan
-   application ID `com.example.reresik`. `google-services.json` tidak perlu
+   application ID `com.fpmobile.reresik`. `google-services.json` tidak perlu
    dipasang; aplikasi membaca nilainya lewat `--dart-define-from-file`.
 5. **Project settings > Service accounts > Generate new private key**: simpan
    sebagai `$HOME\reresik-rahasia\service-account.json`.
-6. Isi `firebase.local.json` satu folder di atas repo:
+6. Isi `firebase.android.local.json` satu folder di atas repo:
 
    ```json
    {
@@ -213,14 +213,16 @@ dari dashboard. Periksa sehari sebelum presentasi.
   (`supabase/functions/photo/storage.mjs`).
 
 Sebelum rilis publik: bersihkan foto tanpa laporan, batasi kuota per akun, ganti
-application ID dan kunci penanda tangan APK, serta persempit izin service
-account gateway.
+kunci penanda tangan APK, serta persempit izin service account gateway.
 
 ## 7. Urutan uji HP (perlu izin)
 
+Laptop memerlukan Android SDK dan NDK `28.2.13676358`. Bila NDK belum ada, build
+pertama mengunduhnya; sediakan ruang kosong beberapa GB.
+
 1. Terbitkan rules dan indeks, lalu pasang secret dan gateway.
 2. Daftarkan akun A dan B, beri B peran admin.
-3. `flutter run --dart-define-from-file=../firebase.local.json` ke HP.
+3. `flutter run --dart-define-from-file=../firebase.android.local.json` ke HP.
 4. Cabut USB, matikan server di laptop, buka aplikasi dari ikonnya memakai data
    seluler.
 5. A membuat laporan berfoto dan memulai aksi; B menolak bukti; A mengirim
