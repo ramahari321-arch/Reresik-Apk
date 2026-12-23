@@ -176,6 +176,57 @@ ID instalasi HP disimpan di `users/{uid}/devices` dan dihapus saat **Keluar**.
 Push tidak tersedia di web maupun emulator. Rules diuji dengan
 `test/emulator/device-rules.cjs` saat emulator Auth dan Firestore menyala.
 
+## Build APK Android untuk anggota tim
+
+Yang dibutuhkan:
+
+- Flutter 3.50.1 atau yang lebih baru.
+- Android Studio atau Android SDK dengan platform 37. Terima lisensinya dengan
+  `flutter doctor --android-licenses`.
+- **JDK 21**. Gradle proyek ini gagal dengan Java 27 (`Unsupported class file
+  major version 71`).
+- Ruang kosong sekitar 10 GB. Build pertama mengunduh NDK, CMake, dan komponen
+  Gradle.
+
+Langkah:
+
+1. Clone repo ini.
+2. Minta `firebase.android.local.json` ke pemilik proyek. Taruh **satu folder di
+   atas** repo dan jangan di-commit:
+
+   ```text
+   Final-Project/
+   ├── firebase.android.local.json
+   └── reresik/
+   ```
+
+3. Dari folder `reresik`, jalankan di PowerShell:
+
+   ```powershell
+   $env:JAVA_HOME = "C:\path\ke\jdk-21"
+   flutter pub get
+   flutter build apk --debug --target-platform android-arm64 --dart-define-from-file=../firebase.android.local.json
+   ```
+
+4. Hasilnya ada di `build/app/outputs/flutter-apk/app-debug.apk`. Pasang lewat
+   USB dengan `adb install -r`, atau salin ke HP lalu buka berkasnya.
+
+Bila RAM laptop 12 GB atau kurang, batasi memori Gradle sebelum build:
+
+```powershell
+$env:GRADLE_OPTS = "-Dorg.gradle.jvmargs=-Xmx2560m -Dorg.gradle.workers.max=2"
+```
+
+Catatan:
+
+- `--target-platform android-arm64` cocok untuk hampir semua HP baru. Hapus opsi
+  itu bila HP-nya 32-bit.
+- Di HP Xiaomi, nyalakan **Install via USB** di Opsi Pengembang.
+- APK dari laptop lain memakai tanda tangan berbeda. Hapus aplikasi lama di HP
+  sebelum memasangnya.
+- Build tidak memerlukan `service-account.json`. Berkas itu kunci server dan
+  tidak boleh dibagikan.
+
 ## Jalankan dengan Firebase Emulator Suite
 
 Gunakan Flutter dengan Dart yang memenuhi batas SDK di `pubspec.yaml`, Node.js
