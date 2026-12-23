@@ -2,7 +2,7 @@
 
 Panduan menyiapkan Firebase dan Supabase agar aplikasi dapat dipakai di HP tanpa
 server laptop. Status 23 Desember 2026: rules, indeks, dan gateway sudah
-terpasang; akun uji, unggah foto di cloud, dan uji HP **belum**. Deploy ulang, pemakaian cloud, `flutter run` di HP, dan build APK rilis masing-masing
+terpasang, dan alur foto di cloud lulus dengan dua akun sementara; uji HP **belum**. Deploy ulang, pemakaian cloud, `flutter run` di HP, dan build APK rilis masing-masing
 memerlukan izin pemilik proyek. Angka batas gratis dicek 23 Desember 2026.
 
 | Bagian | Layanan | Paket |
@@ -195,24 +195,23 @@ Setelah itu akun B keluar lalu masuk lagi agar tokennya memuat peran baru.
 | Supabase Storage | 1 GB | Sekitar 500 laporan bila foto sebelum dan sesudah masing-masing 1 MB |
 | Supabase egress | 5 GB per bulan | Sekitar 5.000 kali buka foto 1 MB |
 | Edge Function | 500.000 panggilan per bulan | Satu panggilan per unggah atau buka foto |
-| Edge Function | CPU 2 detik, memori 256 MB, 150 detik | **CPU belum diuji di cloud** |
+| Edge Function | CPU 2 detik, memori 256 MB, 150 detik | Foto 1 MB lulus satu per satu |
 | Proyek Supabase | 2 proyek aktif | Dijeda setelah 1 minggu tidak aktif |
 | Firestore | 1 GiB, 50.000 baca dan 20.000 tulis per hari | Cukup untuk demo |
 
 Bila proyek Supabase dijeda, foto tidak dapat dibuka sampai proyek dipulihkan
 dari dashboard. Periksa sehari sebelum presentasi.
 
-## 6. Yang belum terbukti
+## 6. Yang sudah dan belum terbukti
 
-- Token dari proyek Firebase cloud asli.
-- CPU Edge Function saat memproses foto. Permintaan pertama setelah deploy
-  terukur 7 detik, berikutnya 0,1 sampai 3,4 detik, semuanya tanpa foto.
-  Aplikasi menunggu paling lama 20 detik.
-- Menulis foto ke Storage cloud. Membaca dengan kunci `sb_secret_...` sudah
-  diterima. Gateway mengirim kunci di header `apikey` dan `Authorization`,
-  sedangkan Supabase menganjurkan `apikey` saja. Bila unggah gagal `503`
-  padahal token diterima, periksa bagian ini dulu
-  (`supabase/functions/photo/storage.mjs`).
+Terbukti di cloud pada 23 Desember 2026 lewat API, dengan token Firebase asli
+dan foto 1 MB: unggah, buka, tolak bukti, kirim ulang, setujui, sampai
+`Selesai`. Unggah memerlukan 2 sampai 6 detik dan membuka foto 1 sampai 4 detik;
+permintaan pertama setelah gateway lama diam dapat mencapai 7 detik. Aplikasi
+menunggu paling lama 20 detik.
+
+Belum terbukti: aplikasi di HP lewat data seluler, build Android, dan beberapa
+pengguna sekaligus.
 
 Sebelum rilis publik: bersihkan foto tanpa laporan, batasi kuota per akun, ganti
 kunci penanda tangan APK, serta persempit izin service account gateway.

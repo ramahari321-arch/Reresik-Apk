@@ -126,3 +126,28 @@ test('report denied by Firestore rules is 403, not a service failure', async () 
   const response = await handle(new Request(route, { headers: { Authorization: 'Bearer signed' } }));
   assert.equal(response.status, 403);
 });
+
+test('refused upload is drained before responding, up to a bounded size', async () => {
+  const handle = createGateway({ verify: async () => { throw Error('bad token'); }, report: async () => null,
+    storage: { read: async () => null, create: async () => false } });
+  const chunk = new Uint8Array(256 * 1024);
+  const send = async (chunks) => {
+    const seen = { pulled: 0, closed: false, cancelled: false };
+    const body = new ReadableStream({
+      pull(controller) {
+        if (seen.pulled === chunks) { seen.closed = true; controller.close(); return; }
+        seen.pulled++;
+        controller.enqueue(chunk);
+      },
+      cancel() { seen.cancelled = true; },
+    });
+    const response = await handle(new Request(route, { method: 'PUT', body, duplex: 'half',
+      headers: { Authorization: 'Bearer forged', 'Content-Type': 'image/jpeg' } }));
+    assert.equal(response.status, 401);
+    return seen;
+  };
+  assert.equal((await send(4)).closed, true);
+  const huge = await send(1000);
+  assert.equal(huge.cancelled, true);
+  assert.ok(huge.pulled < 12);
+});

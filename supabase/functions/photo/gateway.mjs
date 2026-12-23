@@ -31,9 +31,25 @@ function sameBytes(a, b) {
   return diff === 0;
 }
 
+/** Hosted Edge Functions hold the response while an upload body is unread (not
+ * reproducible in the local runtime), so a refused
+ * photo would leave the app waiting. Discard the body, up to a bounded size. */
+async function discardBody(request) {
+  if (!request.body || request.bodyUsed) return;
+  const reader = request.body.getReader();
+  try {
+    for (let size = 0; size <= 2 * maxBytes;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      size += value.length;
+    }
+    await reader.cancel();
+  } catch { /* Client went away; the response no longer matters. */ }
+}
+
 /** Storage adapter must provide atomic create-if-absent; never expose public URLs. */
 export function createGateway({ verify, report, review, storage, validPhoto = jpeg, now = Date.now, allowedOrigins = [] }) {
-  return async function handle(request) {
+  async function handle(request) {
     let respond = reply;
     try {
       const origin = request.headers.get('Origin');
@@ -113,5 +129,10 @@ export function createGateway({ verify, report, review, storage, validPhoto = jp
       if (error instanceof FirestoreDenied) return respond(403, 'Access denied');
       return respond(503, 'Service unavailable');
     }
+  }
+  return async (request) => {
+    const response = await handle(request);
+    await discardBody(request);
+    return response;
   };
 }
