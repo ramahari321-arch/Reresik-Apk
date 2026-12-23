@@ -13,6 +13,7 @@ import '../report/cleanup_review.dart';
 import '../report/report.dart';
 import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
+import '../ui/theme_mode_setting.dart';
 import 'auth_screen.dart';
 import 'auth_service.dart';
 
@@ -20,6 +21,7 @@ class AuthGate extends StatefulWidget {
   const AuthGate({
     super.key,
     required this.auth,
+    this.themeMode,
     required this.reports,
     required this.listings,
     this.enrollments,
@@ -32,6 +34,7 @@ class AuthGate extends StatefulWidget {
   });
 
   final AuthService auth;
+  final ThemeModeSetting? themeMode;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
@@ -188,7 +191,11 @@ class _AuthGateState extends State<AuthGate> {
               _adminUid == user.uid && _adminAuth?.currentUid == user.uid;
           final shell = ReresikShell(
             key: ValueKey((user.uid, _accountEpoch)),
-            profile: _AccountPanel(user: user, auth: widget.auth),
+            profile: _AccountPanel(
+              user: user,
+              auth: widget.auth,
+              themeMode: widget.themeMode,
+            ),
             uid: user.uid,
             reports: widget.reports,
             listings: widget.listings,
@@ -262,10 +269,15 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class _AccountPanel extends StatefulWidget {
-  const _AccountPanel({required this.user, required this.auth});
+  const _AccountPanel({
+    required this.user,
+    required this.auth,
+    required this.themeMode,
+  });
 
   final ReresikUser user;
   final AuthService auth;
+  final ThemeModeSetting? themeMode;
 
   @override
   State<_AccountPanel> createState() => _AccountPanelState();
@@ -310,6 +322,10 @@ class _AccountPanelState extends State<_AccountPanel> {
           Text(name, style: Theme.of(context).textTheme.titleLarge),
         Text(widget.user.email),
         const SizedBox(height: 24),
+        if (widget.themeMode case final setting?) ...[
+          ThemeModePicker(setting: setting),
+          const SizedBox(height: 24),
+        ],
         OutlinedButton(
           onPressed: _busy ? null : _copyAccountCode,
           child: const Text('Salin kode akun'),

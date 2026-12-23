@@ -13,14 +13,17 @@ import 'src/sharing/work_party_link.dart';
 import 'src/sharing/work_party_listing.dart';
 import 'src/ui/components.dart';
 import 'src/ui/theme.dart';
+import 'src/ui/theme_mode_setting.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final uri = currentWorkPartyUri();
+  final themeMode = await ThemeModeSetting.load();
   try {
     final services = await initializeFirebase();
     runApp(
       MyApp(
+        themeMode: themeMode,
         auth: services.auth,
         reports: services.reports,
         listings: services.listings,
@@ -33,10 +36,13 @@ Future<void> main() async {
       ),
     );
   } on AuthFailure catch (error) {
-    runApp(MyApp(setupMessage: error.message));
+    runApp(MyApp(themeMode: themeMode, setupMessage: error.message));
   } catch (_) {
     runApp(
-      const MyApp(setupMessage: 'Firebase gagal dimulai. Periksa konfigurasi.'),
+      MyApp(
+        themeMode: themeMode,
+        setupMessage: 'Firebase gagal dimulai. Periksa konfigurasi.',
+      ),
     );
   }
 }
@@ -44,6 +50,7 @@ Future<void> main() async {
 class MyApp extends StatefulWidget {
   const MyApp({
     super.key,
+    this.themeMode,
     this.auth,
     this.reports,
     this.listings,
@@ -56,6 +63,8 @@ class MyApp extends StatefulWidget {
     this.setupMessage,
   });
 
+  /// Null keeps the app on the phone setting without a choice in Profil.
+  final ThemeModeSetting? themeMode;
   final AuthService? auth;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
@@ -101,15 +110,27 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    final setting = widget.themeMode;
+    if (setting == null) return _app(ThemeMode.system);
+    return ValueListenableBuilder(
+      valueListenable: setting,
+      builder: (context, mode, _) => _app(mode),
+    );
+  }
+
+  Widget _app(ThemeMode mode) {
     final service = widget.auth;
     return MaterialApp(
       title: 'Reresik',
       debugShowCheckedModeBanner: false,
-      theme: reresikTheme(),
+      theme: reresikTheme(Brightness.light),
+      darkTheme: reresikTheme(Brightness.dark),
+      themeMode: mode,
       home: service != null
           ? AuthGate(
               key: ValueKey(service),
               auth: service,
+              themeMode: widget.themeMode,
               reports: widget.reports,
               listings: widget.listings,
               enrollments: widget.enrollments,

@@ -7,23 +7,26 @@ class HeaderBackground extends StatelessWidget {
   const HeaderBackground({super.key});
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-        colors: [ReresikColors.pine, ReresikColors.primary],
+        colors: [
+          ReresikPalette.of(context).headerStart,
+          ReresikPalette.of(context).headerEnd,
+        ],
       ),
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
       boxShadow: [
         BoxShadow(
-          color: ReresikColors.shadow,
+          color: ReresikPalette.of(context).shadow,
           blurRadius: 12,
-          offset: Offset(0, 3),
+          offset: const Offset(0, 3),
         ),
       ],
     ),
-    child: SizedBox.expand(),
+    child: const SizedBox.expand(),
   );
 }
 
@@ -80,20 +83,27 @@ class CardTile extends StatelessWidget {
           ? null
           : DecoratedBox(
               decoration: BoxDecoration(
-                color: ReresikColors.softGreen,
+                color: ReresikPalette.of(context).softGreen,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: SizedBox.square(
                 dimension: 40,
-                child: Icon(icon, size: 20, color: ReresikColors.primary),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: ReresikPalette.of(context).onSoftGreen,
+                ),
               ),
             ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(color: ReresikColors.mutedText),
+        style: TextStyle(color: ReresikPalette.of(context).mutedText),
       ),
-      trailing: const Icon(Icons.chevron_right, color: ReresikColors.mutedText),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: ReresikPalette.of(context).mutedText,
+      ),
       onTap: onTap,
     ),
   );
@@ -107,11 +117,12 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
     final (background, foreground) = switch (status) {
       'Aksi Berjalan' ||
-      'Menunggu Verifikasi' => (ReresikColors.softYellow, Color(0xFF6B4A00)),
-      'Bukti Ditolak' => (Color(0xFFFBE4E1), Color(0xFF8C2F26)),
-      _ => (ReresikColors.softGreen, ReresikColors.primary),
+      'Menunggu Verifikasi' => (palette.softYellow, palette.onSoftYellow),
+      'Bukti Ditolak' => (palette.softRed, palette.onSoftRed),
+      _ => (palette.softGreen, palette.onSoftGreen),
     };
     return DecoratedBox(
       decoration: ShapeDecoration(

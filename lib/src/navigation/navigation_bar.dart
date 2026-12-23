@@ -19,16 +19,16 @@ class _ReresikNavigationBar extends StatelessWidget {
     type: MaterialType.transparency,
     child: Stack(
       children: [
-        const Positioned.fill(
+        Positioned.fill(
           top: _rise,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: ReresikPalette.of(context).card,
               boxShadow: [
                 BoxShadow(
-                  color: ReresikColors.shadow,
+                  color: ReresikPalette.of(context).shadow,
                   blurRadius: 14,
-                  offset: Offset(0, -1),
+                  offset: const Offset(0, -1),
                 ),
               ],
             ),
@@ -77,8 +77,8 @@ class _NavigationTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final isReport = section == _Section.report;
     final color = selected || isReport
-        ? ReresikColors.primary
-        : ReresikColors.mutedText;
+        ? ReresikPalette.of(context).primary
+        : ReresikPalette.of(context).mutedText;
 
     return Semantics(
       role: SemanticsRole.tab,
@@ -96,14 +96,14 @@ class _NavigationTab extends StatelessWidget {
                   ? Center(
                       child: DecoratedBox(
                         key: const ValueKey('navigation-report-button'),
-                        decoration: const BoxDecoration(
-                          color: ReresikColors.leaf,
+                        decoration: BoxDecoration(
+                          color: ReresikPalette.leaf,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: ReresikColors.shadow,
+                              color: ReresikPalette.of(context).shadow,
                               blurRadius: 12,
-                              offset: Offset(0, 4),
+                              offset: const Offset(0, 4),
                             ),
                           ],
                         ),
@@ -129,7 +129,9 @@ class _NavigationTab extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected || isReport ? ReresikColors.primary : color,
+                  color: selected || isReport
+                      ? ReresikPalette.of(context).primary
+                      : color,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
