@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'work_party_enrollment.dart';
 import 'work_party_invitation.dart';
 import 'work_party_listing.dart';
+import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
 
 class WorkPartyFeed extends StatefulWidget {
@@ -99,12 +100,15 @@ class _WorkPartyFeedState extends State<WorkPartyFeed> {
         const Text('Daftar aksi terbuka tidak dapat dimuat.')
       else if (_listings.isEmpty)
         const Text('Belum ada kerja bakti terbuka yang akan datang.'),
-      for (final listing in _listings)
-        CardTile(
-          icon: Icons.groups_outlined,
-          title: listing.area.label,
-          subtitle: listing.schedule,
-          onTap: () => widget.onOpen(listing.id),
+      for (final (index, listing) in _listings.indexed)
+        GuideTarget(
+          index == 0 ? 'event-card' : null,
+          child: CardTile(
+            icon: Icons.groups_outlined,
+            title: listing.area.label,
+            subtitle: listing.schedule,
+            onTap: () => widget.onOpen(listing.id),
+          ),
         ),
     ],
   );
@@ -344,7 +348,7 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
         ? 'Aksi terbuka'
         : 'Aksi khusus undangan';
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
         if (_loading)
           LinearProgressIndicator(

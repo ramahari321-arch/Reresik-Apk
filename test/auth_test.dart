@@ -159,8 +159,11 @@ Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
 );
 
+Finder _login(String label) => find.byKey(ValueKey('auth-$label'));
+
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
+  await tester.pump();
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -365,9 +368,9 @@ void main() {
     expect(find.text('Isi nama lengkap.'), findsOneWidget);
     expect(auth.registerCalls, 0);
 
-    await tester.enterText(_field('Nama lengkap'), ' Sinta ');
-    await tester.enterText(_field('Email'), 'sinta@example.test');
-    await tester.enterText(_field('Kata sandi'), 'TestPass123');
+    await tester.enterText(_login('Nama lengkap'), ' Sinta ');
+    await tester.enterText(_login('Email'), 'sinta@example.test');
+    await tester.enterText(_login('Kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Daftar'));
     expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
 
@@ -377,13 +380,13 @@ void main() {
     await _tap(tester, find.text('Keluar'));
     expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
 
-    await tester.enterText(_field('Email'), 'sinta@example.test');
-    await tester.enterText(_field('Kata sandi'), 'wrong-password');
+    await tester.enterText(_login('Email'), 'sinta@example.test');
+    await tester.enterText(_login('Kata sandi'), 'wrong-password');
     await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
     expect(find.text('Email atau kata sandi salah.'), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'Beranda'), findsNothing);
 
-    await tester.enterText(_field('Kata sandi'), 'TestPass123');
+    await tester.enterText(_login('Kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
     expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
   });

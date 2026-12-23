@@ -112,7 +112,10 @@ class _MyWorkPartyInvitationsState extends State<MyWorkPartyInvitations> {
             const LinearProgressIndicator(semanticsLabel: 'Memuat undangan'),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+              padding: pagePadding(
+                context,
+                const EdgeInsets.fromLTRB(24, 4, 24, 16),
+              ),
               children: [
                 if (_failed)
                   Semantics(

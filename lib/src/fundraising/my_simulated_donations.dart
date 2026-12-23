@@ -56,7 +56,7 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: pagePadding(context),
     children: [
       Text('Donasi Saya', style: Theme.of(context).textTheme.titleLarge),
       const Text(

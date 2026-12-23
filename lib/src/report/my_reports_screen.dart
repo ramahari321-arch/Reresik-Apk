@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
+import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
 
 class MyReportsScreen extends StatefulWidget {
@@ -81,33 +82,39 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            children: [
-              Text(
-                'Laporan Saya',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (widget.onOpenJoined case final open?)
-                OutlinedButton(
-                  onPressed: open,
-                  child: const Text('Aksi Diikuti'),
+          child: GuideTarget(
+            'aksi-tabs',
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text(
+                  'Laporan Saya',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-              if (widget.onOpenDonations case final open?)
-                OutlinedButton(
-                  onPressed: open,
-                  child: const Text('Donasi Saya'),
-                ),
-              if (widget.onOpenInvitations case final open?)
-                OutlinedButton(onPressed: open, child: const Text('Undangan')),
-              if (widget.repository != null)
-                TextButton(
-                  onPressed: _loading ? null : _load,
-                  child: const Text('Segarkan'),
-                ),
-            ],
+                if (widget.onOpenJoined case final open?)
+                  OutlinedButton(
+                    onPressed: open,
+                    child: const Text('Aksi Diikuti'),
+                  ),
+                if (widget.onOpenDonations case final open?)
+                  OutlinedButton(
+                    onPressed: open,
+                    child: const Text('Donasi Saya'),
+                  ),
+                if (widget.onOpenInvitations case final open?)
+                  OutlinedButton(
+                    onPressed: open,
+                    child: const Text('Undangan'),
+                  ),
+                if (widget.repository != null)
+                  TextButton(
+                    onPressed: _loading ? null : _load,
+                    child: const Text('Segarkan'),
+                  ),
+              ],
+            ),
           ),
         ),
         if (_loading)
@@ -123,7 +130,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           child: ListView.builder(
             key: const ValueKey('my-reports-list'),
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            padding: pagePadding(
+              context,
+              const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            ),
             itemCount: _reports.isEmpty
                 ? 1
                 : _reports.length + (next == null ? 0 : 1),
@@ -148,12 +158,15 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 );
               }
               final report = _reports[index];
-              return CardTile(
-                icon: Icons.description_outlined,
-                title: report.category,
-                subtitle:
-                    '${report.status} · ${formatReportDate(report.createdAt)}',
-                onTap: () => widget.onOpenReport(report.id),
+              return GuideTarget(
+                index == 0 ? 'aksi-row' : null,
+                child: CardTile(
+                  icon: Icons.description_outlined,
+                  title: report.category,
+                  subtitle:
+                      '${report.status} · ${formatReportDate(report.createdAt)}',
+                  onTap: () => widget.onOpenReport(report.id),
+                ),
               );
             },
           ),

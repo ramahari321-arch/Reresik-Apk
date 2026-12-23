@@ -14,6 +14,7 @@ import 'report_photo_client.dart';
 import 'report_cleanup_section.dart';
 import 'report_fundraising_section.dart';
 import 'report_work_party_section.dart';
+import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
 
 class ReportDetailScreen extends StatefulWidget {
@@ -101,7 +102,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -127,7 +128,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: StatusChip(report.status),
+              child: GuideTarget(
+                'detail-status',
+                child: StatusChip(report.status),
+              ),
             ),
             const SizedBox(height: 8),
             if (report.fundraisingListingId != null &&
@@ -156,12 +160,18 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             Text('Bujur: ${report.location.longitude.toStringAsFixed(6)}'),
             ...reportGpsAccuracy(report.location),
             const SizedBox(height: 16),
-            ReportWorkPartySection(
+            GuideTarget(
+              report.action == null && report.fundraisingAction == null
+                  ? 'detail-tindak'
+                  : null,
+              // Keyed here so the section survives siblings coming and going.
               key: ValueKey((widget.uid, widget.reportId, widget.repository)),
-              report: report,
-              uid: widget.uid,
-              repository: widget.repository,
-              onReport: _acceptUpdate,
+              child: ReportWorkPartySection(
+                report: report,
+                uid: widget.uid,
+                repository: widget.repository,
+                onReport: _acceptUpdate,
+              ),
             ),
             ReportFundraisingSection(
               key: ValueKey((
@@ -192,16 +202,22 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             report.fundraisingListingId != null &&
                             report.fundraisingPublishedAt != null) &&
                     widget.cleanupAttempt != null)
-              ReportCleanupSection(
+              GuideTarget(
+                report.status == 'Aksi Berjalan' ||
+                        report.status == 'Bukti Ditolak'
+                    ? 'detail-bukti'
+                    : null,
                 key: ValueKey((
                   report.status,
                   report.cleanupEvidence?.photoPath,
                 )),
-                report: report,
-                uid: widget.uid,
-                services: services,
-                attempt: widget.cleanupAttempt!(),
-                onReport: _acceptUpdate,
+                child: ReportCleanupSection(
+                  report: report,
+                  uid: widget.uid,
+                  services: services,
+                  attempt: widget.cleanupAttempt!(),
+                  onReport: _acceptUpdate,
+                ),
               ),
             if (report.cleanupEvidence case final evidence?)
               _PrivateReportPhoto(

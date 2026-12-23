@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/format.dart';
 import '../ui/theme.dart';
+import '../ui/components.dart';
 import 'app_notification.dart';
 import 'notification_center.dart';
 import 'push_service.dart';
@@ -54,7 +55,7 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: center,
     builder: (context, _) => ListView(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      padding: pagePadding(context, const EdgeInsets.fromLTRB(24, 12, 24, 16)),
       children: [
         Align(
           alignment: AlignmentDirectional.centerEnd,

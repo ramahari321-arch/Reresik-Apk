@@ -3,6 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/base_map.dart';
+import '../onboarding/feature_guide.dart';
+import '../ui/components.dart';
 import 'report.dart';
 
 class MyReportMapScreen extends StatefulWidget {
@@ -129,7 +131,7 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
 
     return SingleChildScrollView(
       primary: false,
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      padding: pagePadding(context, const EdgeInsets.fromLTRB(24, 12, 24, 16)),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -170,27 +172,32 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                 SizedBox(
                   key: ValueKey(_viewportVersion),
                   height: 260,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: FlutterMap(
-                      key: const ValueKey('own-report-map'),
-                      options: MapOptions(
-                        initialCenter: center,
-                        initialZoom: 12,
-                        minZoom: 3,
-                        maxZoom: 19,
-                        backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                        interactionOptions: InteractionOptions(
-                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                          cursorKeyboardRotationOptions:
-                              CursorKeyboardRotationOptions.disabled(),
+                  child: GuideTarget(
+                    'map-view',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: FlutterMap(
+                        key: const ValueKey('own-report-map'),
+                        options: MapOptions(
+                          initialCenter: center,
+                          initialZoom: 12,
+                          minZoom: 3,
+                          maxZoom: 19,
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHigh,
+                          interactionOptions: InteractionOptions(
+                            flags:
+                                InteractiveFlag.all & ~InteractiveFlag.rotate,
+                            cursorKeyboardRotationOptions:
+                                CursorKeyboardRotationOptions.disabled(),
+                          ),
                         ),
+                        children: [
+                          const BaseMapTiles(),
+                          MarkerLayer(markers: pins),
+                          const MapAttribution(),
+                        ],
                       ),
-                      children: [
-                        const BaseMapTiles(),
-                        MarkerLayer(markers: pins),
-                        const MapAttribution(),
-                      ],
                     ),
                   ),
                 ),
@@ -215,26 +222,29 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                         ),
                 ),
               if (reports.isNotEmpty)
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('Daftar laporan di peta'),
-                  subtitle: const Text(
-                    'Pilih laporan, termasuk pin yang bertumpuk.',
-                  ),
-                  children: [
-                    for (final (index, report) in reports.indexed)
-                      ListTile(
-                        key: ValueKey('map-report-${report.id}'),
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('${index + 1}. ${report.category}'),
-                        subtitle: Text(
-                          '${report.status} · ${formatReportDate(report.createdAt)}'
-                          '${_plotPoint(report) == null ? '\nLokasi tidak dapat ditampilkan' : ''}',
+                GuideTarget(
+                  'map-list',
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Daftar laporan di peta'),
+                    subtitle: const Text(
+                      'Pilih laporan, termasuk pin yang bertumpuk.',
+                    ),
+                    children: [
+                      for (final (index, report) in reports.indexed)
+                        ListTile(
+                          key: ValueKey('map-report-${report.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('${index + 1}. ${report.category}'),
+                          subtitle: Text(
+                            '${report.status} · ${formatReportDate(report.createdAt)}'
+                            '${_plotPoint(report) == null ? '\nLokasi tidak dapat ditampilkan' : ''}',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => widget.onOpenReport(report.id),
                         ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => widget.onOpenReport(report.id),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               const Padding(
                 padding: EdgeInsets.only(top: 8),

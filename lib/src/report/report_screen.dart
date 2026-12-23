@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
 import 'report_location_map.dart';
+import '../onboarding/feature_guide.dart';
+import '../ui/components.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
@@ -322,7 +324,7 @@ class _ReportScreenState extends State<ReportScreen>
     return SingleChildScrollView(
       key: ValueKey((submittedId, review != null)),
       primary: false,
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: widget.services == null
@@ -384,11 +386,14 @@ class _ReportScreenState extends State<ReportScreen>
         ),
       ] else ...[
         if (photo != null) _photoPreview(photo),
-        OutlinedButton(
-          onPressed: _openingCamera || _cameraBusy || _locating
-              ? null
-              : _openCamera,
-          child: Text(photo == null ? 'Buka kamera' : 'Ambil ulang foto'),
+        GuideTarget(
+          'lapor-foto',
+          child: OutlinedButton(
+            onPressed: _openingCamera || _cameraBusy || _locating
+                ? null
+                : _openCamera,
+            child: Text(photo == null ? 'Buka kamera' : 'Ambil ulang foto'),
+          ),
         ),
         if (_cameraBusy) ...[
           const LinearProgressIndicator(semanticsLabel: 'Menyiapkan foto'),
@@ -406,20 +411,23 @@ class _ReportScreenState extends State<ReportScreen>
       const SizedBox(height: 16),
       ..._buildLocation(camera),
       const SizedBox(height: 16),
-      DropdownButtonFormField<WasteCategory>(
-        initialValue: _category,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: 'Kategori',
-          errorText: _validate && _category == null
-              ? 'Pilih kategori sampah.'
-              : null,
+      GuideTarget(
+        'lapor-rincian',
+        child: DropdownButtonFormField<WasteCategory>(
+          initialValue: _category,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: 'Kategori',
+            errorText: _validate && _category == null
+                ? 'Pilih kategori sampah.'
+                : null,
+          ),
+          items: [
+            for (final category in WasteCategory.values)
+              DropdownMenuItem(value: category, child: Text(category.label)),
+          ],
+          onChanged: (value) => setState(() => _category = value),
         ),
-        items: [
-          for (final category in WasteCategory.values)
-            DropdownMenuItem(value: category, child: Text(category.label)),
-        ],
-        onChanged: (value) => setState(() => _category = value),
       ),
       const SizedBox(height: 16),
       DropdownButtonFormField<WasteVolume>(
@@ -459,11 +467,14 @@ class _ReportScreenState extends State<ReportScreen>
               _volume == null ||
               _descriptionError != null))
         _errorText('Lengkapi data laporan sebelum meninjau.'),
-      FilledButton(
-        onPressed: _cameraBusy || camera != null || _locating
-            ? null
-            : _reviewReport,
-        child: const Text('Tinjau laporan'),
+      GuideTarget(
+        'lapor-tinjau',
+        child: FilledButton(
+          onPressed: _cameraBusy || camera != null || _locating
+              ? null
+              : _reviewReport,
+          child: const Text('Tinjau laporan'),
+        ),
       ),
     ];
   }
@@ -477,10 +488,13 @@ class _ReportScreenState extends State<ReportScreen>
     final plottable = anchor != null && isReportPointPlottable(anchor);
     return [
       Text('Lokasi sampah', style: Theme.of(context).textTheme.titleMedium),
-      OutlinedButton(
-        onPressed: busy ? null : _locate,
-        child: Text(
-          gps == null ? 'Ambil lokasi GPS' : 'Ambil ulang lokasi GPS',
+      GuideTarget(
+        'lapor-lokasi',
+        child: OutlinedButton(
+          onPressed: busy ? null : _locate,
+          child: Text(
+            gps == null ? 'Ambil lokasi GPS' : 'Ambil ulang lokasi GPS',
+          ),
         ),
       ),
       if (_locating)

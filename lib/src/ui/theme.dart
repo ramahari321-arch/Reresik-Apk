@@ -11,6 +11,7 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
     required this.card,
     required this.cardBorder,
     required this.outline,
+    required this.field,
     required this.text,
     required this.mutedText,
     required this.shadow,
@@ -24,48 +25,50 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
     required this.onSoftRed,
   });
 
-  /// Report button and progress in both modes. Too light for small text.
+  /// Progress bars in both modes. Too light for small text.
   static const leaf = Color(0xFF4F9318);
 
   static const light = ReresikPalette._(
-    primary: Color(0xFF216F07),
+    primary: Color(0xFF217006),
     onPrimary: Colors.white,
-    background: Color(0xFFF5F8F2),
+    background: Color(0xFFF3F5F0),
     card: Colors.white,
-    cardBorder: Colors.transparent,
-    outline: Color(0xFFDCE6D5),
-    text: Color(0xFF1D302C),
-    mutedText: Color(0xFF55655F),
-    shadow: Color(0x331D302C),
-    headerStart: Color(0xFF1D302C),
-    headerEnd: Color(0xFF216F07),
-    softGreen: Color(0xFFEAF5D8),
-    onSoftGreen: Color(0xFF216F07),
-    softYellow: Color(0xFFFFF3D7),
+    cardBorder: Color(0xFFE4E9DF),
+    outline: Color(0xFFDCE3D6),
+    field: Color(0xFFF1F4EE),
+    text: Color(0xFF18241F),
+    mutedText: Color(0xFF5F6B65),
+    shadow: Color(0x331C2B27),
+    headerStart: Color(0xFF1C2B2B),
+    headerEnd: Color(0xFF217006),
+    softGreen: Color(0xFFE8F5D8),
+    onSoftGreen: Color(0xFF1F6E08),
+    softYellow: Color(0xFFFDF0CF),
     onSoftYellow: Color(0xFF6B4A00),
-    softRed: Color(0xFFFBE4E1),
-    onSoftRed: Color(0xFF8C2F26),
+    softRed: Color(0xFFFDE2E1),
+    onSoftRed: Color(0xFF9B2C2C),
   );
 
   static const dark = ReresikPalette._(
-    primary: Color(0xFF9BCB6A),
-    onPrimary: Color(0xFF031D04),
-    background: Color(0xFF0E1714),
-    card: Color(0xFF1D302C),
+    primary: Color(0xFF9CCC6A),
+    onPrimary: Color(0xFF10210A),
+    background: Color(0xFF0F1715),
+    card: Color(0xFF18241F),
     // Shadows barely show on dark surfaces, so an edge separates cards.
-    cardBorder: Color(0xFF2C423D),
+    cardBorder: Color(0xFF2A3A34),
     outline: Color(0xFF3D564F),
-    text: Color(0xFFE8F0EA),
-    mutedText: Color(0xFFA9BBB3),
+    field: Color(0xFF142019),
+    text: Color(0xFFE6EFE9),
+    mutedText: Color(0xFFA7B4AE),
     shadow: Color(0x66000000),
-    headerStart: Color(0xFF031D04),
-    headerEnd: Color(0xFF1D302C),
-    softGreen: Color(0xFF2A4420),
-    onSoftGreen: Color(0xFFCDEB86),
-    softYellow: Color(0xFF45350F),
-    onSoftYellow: Color(0xFFFFD98A),
-    softRed: Color(0xFF4A201C),
-    onSoftRed: Color(0xFFFFB9AF),
+    headerStart: Color(0xFF002A00),
+    headerEnd: Color(0xFF1C2B28),
+    softGreen: Color(0xFF2A3F22),
+    onSoftGreen: Color(0xFF9CCC6A),
+    softYellow: Color(0xFF3F3214),
+    onSoftYellow: Color(0xFFF5D48A),
+    softRed: Color(0xFF44201F),
+    onSoftRed: Color(0xFFF4B4B0),
   );
 
   static ReresikPalette of(BuildContext context) =>
@@ -77,6 +80,9 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
   final Color card;
   final Color cardBorder;
   final Color outline;
+
+  /// Fill for inputs placed on a card.
+  final Color field;
   final Color text;
   final Color mutedText;
   final Color shadow;
@@ -97,6 +103,18 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
   ReresikPalette lerp(ReresikPalette? other, double t) =>
       t < .5 ? this : other ?? this;
 }
+
+/// Main action of a full-screen step, such as login and onboarding.
+final largeButtonStyle = ButtonStyle(
+  minimumSize: const WidgetStatePropertyAll(Size(64, 52)),
+  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 24)),
+  shape: WidgetStatePropertyAll(
+    RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  ),
+  textStyle: const WidgetStatePropertyAll(
+    TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600),
+  ),
+);
 
 ThemeData reresikTheme(Brightness brightness) {
   final palette = brightness == Brightness.dark
@@ -138,7 +156,7 @@ ThemeData reresikTheme(Brightness brightness) {
       );
   const buttonText = TextStyle(
     fontFamily: 'Inter',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: FontWeight.w600,
   );
 
@@ -172,8 +190,7 @@ ThemeData reresikTheme(Brightness brightness) {
     ),
     cardTheme: CardThemeData(
       color: palette.card,
-      elevation: 3,
-      shadowColor: palette.shadow,
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -185,7 +202,7 @@ ThemeData reresikTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),
-        elevation: 3,
+        elevation: 1,
         shadowColor: palette.shadow,
         shape: rounded,
         textStyle: buttonText,

@@ -33,10 +33,12 @@ SavedReport _report(int number, {ReportLocation location = _location}) =>
       photoPath: 'reports/member/member_$number/before.jpg',
     );
 
-Finder _tab(String title) => find.descendant(
-  of: find.byKey(const ValueKey('reresik-navigation-bar')),
-  matching: find.text(title),
-);
+Finder _tab(String title) => title == 'Lapor'
+    ? find.byKey(const ValueKey('navigation-report-button'))
+    : find.descendant(
+        of: find.byKey(const ValueKey('reresik-navigation-bar')),
+        matching: find.text(title),
+      );
 
 Finder _pin(int number) => find.byKey(ValueKey('report-pin-member_$number'));
 Finder _mapReport(int number) =>

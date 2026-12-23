@@ -90,6 +90,9 @@ void main() {
     );
     final loadMore = find.widgetWithText(OutlinedButton, 'Muat lebih banyak');
     await tester.scrollUntilVisible(loadMore, 450, scrollable: list);
+    // Clear of the floating navigation bar.
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pump();
     await tester.tap(loadMore);
     await tester.tap(loadMore);
     await tester.pump();

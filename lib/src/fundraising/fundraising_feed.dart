@@ -260,7 +260,7 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: pagePadding(context),
     children: [
       Text(
         'Ringkasan galang dana',

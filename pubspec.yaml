@@ -78,6 +78,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/photos/
   fonts:
     - family: Inter
       fonts:

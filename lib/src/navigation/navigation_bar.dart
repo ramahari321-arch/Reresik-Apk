@@ -1,65 +1,87 @@
 part of 'reresik_shell.dart';
 
-/// White bar from the mockup. Lapor rises above it as a green circle.
+/// Floating bar from the design. Pages scroll behind it.
 class _ReresikNavigationBar extends StatelessWidget {
   const _ReresikNavigationBar({
     required this.selected,
     required this.onSelected,
   });
 
-  /// Space above the white surface that the Lapor circle rises into.
-  static const double _rise = 16;
-
   final _Section selected;
   final ValueChanged<_Section> onSelected;
 
   @override
-  Widget build(BuildContext context) => Material(
-    key: const ValueKey('reresik-navigation-bar'),
-    type: MaterialType.transparency,
-    child: Stack(
-      children: [
-        Positioned.fill(
-          top: _rise,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ReresikPalette.of(context).card,
-              boxShadow: [
-                BoxShadow(
-                  color: ReresikPalette.of(context).shadow,
-                  blurRadius: 14,
-                  offset: const Offset(0, -1),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 84,
-            child: Semantics(
-              role: SemanticsRole.tabBar,
-              explicitChildNodes: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final section in _Section.values)
-                    Expanded(
-                      child: _NavigationTab(
-                        section: section,
-                        selected: section == selected,
-                        onTap: () => onSelected(section),
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final radius = BorderRadius.circular(30);
+    return SafeArea(
+      key: const ValueKey('reresik-navigation-bar'),
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.shadow,
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Material(
+                    color: palette.card.withValues(alpha: .88),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: radius,
+                      side: BorderSide(color: palette.cardBorder),
+                    ),
+                    child: SizedBox(
+                      height: 68,
+                      child: Semantics(
+                        role: SemanticsRole.tabBar,
+                        explicitChildNodes: true,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 6),
+                            for (final section in _Section.values)
+                              Expanded(
+                                child: GuideTarget(
+                                  switch (section) {
+                                    _Section.map => 'nav-peta',
+                                    _Section.report => 'nav-lapor',
+                                    _ => null,
+                                  },
+                                  child: _NavigationTab(
+                                    section: section,
+                                    selected: section == selected,
+                                    onTap: () => onSelected(section),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                          ],
+                        ),
                       ),
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _NavigationTab extends StatelessWidget {
@@ -75,68 +97,75 @@ class _NavigationTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isReport = section == _Section.report;
-    final color = selected || isReport
-        ? ReresikPalette.of(context).primary
-        : ReresikPalette.of(context).mutedText;
-
+    final palette = ReresikPalette.of(context);
+    if (section == _Section.report) {
+      return Semantics(
+        role: SemanticsRole.tab,
+        selected: selected,
+        label: section.title,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 32,
+          child: Center(
+            child: Container(
+              key: const ValueKey('navigation-report-button'),
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: palette.primary,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.shadow,
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Icon(section.icon, color: palette.onPrimary, size: 26),
+            ),
+          ),
+        ),
+      );
+    }
+    final color = selected ? palette.onSoftGreen : palette.mutedText;
+    final shape = BorderRadius.circular(22);
     return Semantics(
       role: SemanticsRole.tab,
       selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        child: Column(
-          children: [
-            SizedBox(
-              height: 56,
-              child: isReport
-                  ? Center(
-                      child: DecoratedBox(
-                        key: const ValueKey('navigation-report-button'),
-                        decoration: BoxDecoration(
-                          color: ReresikPalette.leaf,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: ReresikPalette.of(context).shadow,
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: SizedBox.square(
-                          dimension: 52,
-                          child: Icon(section.icon, color: Colors.white),
-                        ),
-                      ),
-                    )
-                  : Align(
-                      alignment: const Alignment(0, .75),
-                      child: Icon(
-                        selected ? section.selectedIcon : section.icon,
-                        color: color,
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 4),
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Text(
-                section.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected || isReport
-                      ? ReresikPalette.of(context).primary
-                      : color,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: Material(
+          color: selected ? palette.softGreen : Colors.transparent,
+          borderRadius: shape,
+          child: InkWell(
+            borderRadius: shape,
+            onTap: onTap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  selected ? section.selectedIcon : section.icon,
+                  color: color,
+                  size: 22,
                 ),
-              ),
+                const SizedBox(height: 2),
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Text(
+                    section.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

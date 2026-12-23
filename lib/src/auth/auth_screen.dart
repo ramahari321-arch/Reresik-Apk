@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
-import 'auth_service.dart';
 import '../ui/components.dart';
+import '../ui/theme.dart';
+import 'auth_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -90,136 +92,34 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final heading = _registering ? 'Buat akun' : 'Masuk';
-
-    return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: const HeaderBackground(),
-        title: const HeaderTitle(
-          'Reresik',
-          subtitle: 'Aksi kecilmu, perubahan besar untuk lingkungan.',
-        ),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
+    final palette = ReresikPalette.of(context);
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: palette.card,
+        body: ListView(
+          padding: EdgeInsets.zero,
           children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: AutofillGroup(
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(heading, style: theme.textTheme.headlineMedium),
-                        const SizedBox(height: 8),
-                        const Text('Bersih bersama, mulai dari kita.'),
-                        const SizedBox(height: 24),
-                        if (_registering) ...[
-                          TextFormField(
-                            controller: _name,
-                            enabled: !_busy,
-                            autofillHints: const [AutofillHints.name],
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Nama lengkap',
-                            ),
-                            validator: (value) => value!.trim().isEmpty
-                                ? 'Isi nama lengkap.'
-                                : null,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        TextFormField(
-                          controller: _email,
-                          enabled: !_busy,
-                          autofillHints: const [AutofillHints.email],
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          autocorrect: false,
-                          decoration: const InputDecoration(labelText: 'Email'),
-                          validator: (value) =>
-                              RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                  .hasMatch(value!.trim())
-                              ? null
-                              : 'Masukkan email yang valid.',
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _password,
-                          enabled: !_busy,
-                          autofillHints: [
-                            _registering
-                                ? AutofillHints.newPassword
-                                : AutofillHints.password,
-                          ],
-                          obscureText: _hidePassword,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onFieldSubmitted: (_) => _submit(),
-                          decoration: InputDecoration(
-                            labelText: 'Kata sandi',
-                            helperText: _registering
-                                ? 'Minimal 8 karakter'
-                                : null,
-                            suffixIcon: IconButton(
-                              tooltip: _hidePassword
-                                  ? 'Tampilkan kata sandi'
-                                  : 'Sembunyikan kata sandi',
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(
-                                      () => _hidePassword = !_hidePassword,
-                                    ),
-                              icon: Icon(
-                                _hidePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Isi kata sandi.';
-                            }
-                            if (_registering && value.length < 8) {
-                              return 'Gunakan minimal 8 karakter.';
-                            }
-                            return null;
-                          },
-                        ),
-                        if (_error case final error?) ...[
-                          const SizedBox(height: 16),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              error,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          onPressed: _busy ? null : _submit,
-                          child: Text(
-                            _busy
-                                ? 'Memproses…'
-                                : (_registering ? 'Daftar' : 'Masuk'),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _busy ? null : _toggleMode,
-                          child: Text(
-                            _registering
-                                ? 'Sudah punya akun? Masuk'
-                                : 'Belum punya akun? Daftar',
-                          ),
-                        ),
-                      ],
+            const _Hero(),
+            // Rounded sheet that overlaps the photo.
+            Transform.translate(
+              offset: const Offset(0, -24),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.card,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        child: _form(palette),
+                      ),
                     ),
                   ),
                 ),
@@ -228,6 +128,295 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _form(ReresikPalette palette) => AutofillGroup(
+    child: Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              _registering ? 'Buat akun' : 'Masuk',
+              style: TextStyle(
+                color: palette.text,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bersih bersama, mulai dari kita.',
+            style: TextStyle(color: palette.mutedText, fontSize: 14.5),
+          ),
+          const SizedBox(height: 24),
+          if (_registering) ...[
+            _LabeledField(
+              label: 'Nama lengkap',
+              hint: 'Nama lengkapmu',
+              controller: _name,
+              enabled: !_busy,
+              autofillHints: const [AutofillHints.name],
+              capitalization: TextCapitalization.words,
+              validator: (value) =>
+                  value!.trim().isEmpty ? 'Isi nama lengkap.' : null,
+            ),
+            const SizedBox(height: 16),
+          ],
+          _LabeledField(
+            label: 'Email',
+            hint: 'nama@email.com',
+            controller: _email,
+            enabled: !_busy,
+            autofillHints: const [AutofillHints.email],
+            keyboardType: TextInputType.emailAddress,
+            validator: (value) =>
+                RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value!.trim())
+                ? null
+                : 'Masukkan email yang valid.',
+          ),
+          const SizedBox(height: 16),
+          _LabeledField(
+            label: 'Kata sandi',
+            hint: _registering ? 'Minimal 8 karakter' : 'Masukkan kata sandi',
+            controller: _password,
+            enabled: !_busy,
+            autofillHints: [
+              _registering ? AutofillHints.newPassword : AutofillHints.password,
+            ],
+            obscure: _hidePassword,
+            onSubmitted: _submit,
+            trailing: IconButton(
+              tooltip: _hidePassword
+                  ? 'Tampilkan kata sandi'
+                  : 'Sembunyikan kata sandi',
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _hidePassword = !_hidePassword),
+              icon: Icon(
+                _hidePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+              ),
+            ),
+            validator: (value) {
+              if (value == null || value.isEmpty) return 'Isi kata sandi.';
+              if (_registering && value.length < 8) {
+                return 'Gunakan minimal 8 karakter.';
+              }
+              return null;
+            },
+          ),
+          if (_error case final error?) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
+          FilledButton(
+            style: largeButtonStyle,
+            onPressed: _busy ? null : _submit,
+            child: Text(
+              _busy ? 'Memproses…' : (_registering ? 'Daftar' : 'Masuk'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: _busy ? null : _toggleMode,
+            child: Text.rich(
+              TextSpan(
+                text: _registering
+                    ? 'Sudah punya akun? '
+                    : 'Belum punya akun? ',
+                style: TextStyle(
+                  color: palette.mutedText,
+                  fontWeight: FontWeight.w400,
+                ),
+                children: [
+                  TextSpan(
+                    text: _registering ? 'Masuk' : 'Daftar',
+                    style: TextStyle(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 300 + MediaQuery.paddingOf(context).top,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          'assets/photos/kerja-bakti.jpg',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x800C1A10), Color(0x330C1A10), Color(0xD90C1A10)],
+            ),
+          ),
+        ),
+        SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 44),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.4,
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  BrandMark(),
+                  Text(
+                    'Aksi kecilmu, perubahan besar untuk lingkungan.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      height: 1.15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Filled input with its label above, as in the design.
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    required this.enabled,
+    required this.autofillHints,
+    required this.validator,
+    this.keyboardType,
+    this.capitalization = TextCapitalization.none,
+    this.obscure = false,
+    this.onSubmitted,
+    this.trailing,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final bool enabled;
+  final List<String> autofillHints;
+  final FormFieldValidator<String> validator;
+  final TextInputType? keyboardType;
+  final TextCapitalization capitalization;
+  final bool obscure;
+
+  /// Null moves on to the next field.
+  final VoidCallback? onSubmitted;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final labelHeight = MediaQuery.textScalerOf(context).scale(20);
+    OutlineInputBorder border([Color? color]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: color == null
+          ? BorderSide.none
+          : BorderSide(color: color, width: 2),
+    );
+    final error = Theme.of(context).colorScheme.error;
+    return Stack(
+      children: [
+        // One node, so a screen reader names the input by its label.
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: labelHeight,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextFormField(
+                key: ValueKey('auth-$label'),
+                controller: controller,
+                enabled: enabled,
+                autofillHints: autofillHints,
+                keyboardType: keyboardType,
+                textCapitalization: capitalization,
+                textInputAction: onSubmitted == null
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                obscureText: obscure,
+                autocorrect: false,
+                enableSuggestions: trailing == null,
+                onFieldSubmitted: (_) => onSubmitted?.call(),
+                style: const TextStyle(fontSize: 15.5),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: TextStyle(color: palette.mutedText),
+                  fillColor: palette.field,
+                  contentPadding: EdgeInsets.fromLTRB(
+                    16,
+                    14,
+                    trailing == null ? 16 : 52,
+                    14,
+                  ),
+                  border: border(),
+                  enabledBorder: border(),
+                  disabledBorder: border(),
+                  focusedBorder: border(palette.primary),
+                  errorBorder: border(error),
+                  focusedErrorBorder: border(error),
+                ),
+                validator: validator,
+              ),
+            ],
+          ),
+        ),
+        if (trailing case final trailing?)
+          Positioned(top: labelHeight + 6, right: 2, child: trailing),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,8 @@ import '../notification/app_notification.dart';
 import '../notification/notification_center.dart';
 import '../notification/notifications_screen.dart';
 import '../notification/push_service.dart';
+import '../onboarding/feature_guide.dart';
+import '../onboarding/intro_setting.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
@@ -65,6 +68,7 @@ class ReresikShell extends StatefulWidget {
     this.disbursements,
     this.notifications,
     this.push,
+    this.intro,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -82,6 +86,7 @@ class ReresikShell extends StatefulWidget {
   final SimulatedDisbursementRepository? disbursements;
   final NotificationFeed? notifications;
   final PushService? push;
+  final IntroSetting? intro;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -92,6 +97,7 @@ class ReresikShell extends StatefulWidget {
 }
 
 class _ReresikShellState extends State<ReresikShell> {
+  final _guide = GlobalKey<FeatureGuideState>();
   _Section _section = _Section.home;
   String? _detailId;
   bool _mapVisited = false;
@@ -293,110 +299,135 @@ class _ReresikShellState extends State<ReresikShell> {
           !showingNotifications,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_guide.currentState?.dismiss() ?? false) return;
         if (showingDetail) _select(_section);
         if (showingListing) widget.onSelectListing(null);
         if (showingFundraising || showingNotifications) {
           _select(_Section.home);
         }
       },
-      child: Scaffold(
-        appBar: AppBar(
-          flexibleSpace: const HeaderBackground(),
-          actions: [
-            if (widget.onRetryAdmin != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: widget.onRetryAdmin,
-                child: const Text('Coba cek akses admin'),
-              ),
-            if (widget.onOpenAdmin != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: widget.onOpenAdmin,
-                child: const Text('Admin'),
-              ),
-            if (notifications != null &&
-                showingHome &&
-                !showingDetail &&
-                !showingNotifications)
-              NotificationBell(
-                center: notifications,
-                onPressed: _openNotifications,
-              ),
-          ],
-          title: showingDetail
-              ? const HeaderTitle('Detail laporan')
-              : showingListing
-              ? const HeaderTitle('Aksi terbuka')
-              : showingFundraising
-              ? const HeaderTitle('Galang dana terbuka')
-              : showingNotifications
-              ? const HeaderTitle('Notifikasi')
-              : HeaderTitle(_section.title, subtitle: _section.subtitle),
-          leading: showingNotifications
-              ? IconButton(
-                  icon: const BackButtonIcon(),
-                  tooltip: 'Tutup notifikasi',
-                  onPressed: () => _select(_Section.home),
-                )
-              : showingFundraising
-              ? IconButton(
-                  icon: const BackButtonIcon(),
-                  tooltip: 'Tutup ringkasan kampanye',
-                  onPressed: () => _select(_Section.home),
-                )
-              : showingListing
-              ? IconButton(
-                  icon: const BackButtonIcon(),
-                  tooltip: 'Tutup aksi terbuka',
-                  onPressed: () => widget.onSelectListing(null),
-                )
-              : showingDetail
-              ? IconButton(
-                  icon: const BackButtonIcon(),
-                  tooltip: _section == _Section.map
-                      ? 'Kembali ke peta'
-                      : 'Kembali ke daftar laporan',
-                  onPressed: () => _select(_section),
-                )
-              : null,
-        ),
-        body: SafeArea(
-          child: IndexedStack(
-            index: reporting ? 1 : (showingMap ? 2 : 0),
-            children: [
-              _buildSection(context),
-              TickerMode(
-                enabled: reporting,
-                child: ExcludeFocus(
-                  excluding: !reporting,
-                  child: ReportScreen(
-                    uid: widget.uid,
-                    active: reporting,
-                    services: widget.reports,
-                    onViewReport: _openReport,
-                  ),
+      child: FeatureGuide(
+        key: _guide,
+        setting: widget.intro,
+        guide: showingDetail
+            ? 'detail'
+            : switch (_section) {
+                _Section.home =>
+                  showingHome && !showingNotifications ? 'beranda' : null,
+                _Section.map => 'peta',
+                _Section.report => 'lapor',
+                _Section.activities =>
+                  _showJoined || _showInvitations || _showDonations
+                      ? null
+                      : 'aksi',
+                _Section.profile => 'profil',
+              },
+        child: Scaffold(
+          extendBody: true,
+          appBar: AppBar(
+            flexibleSpace: const HeaderBackground(),
+            actions: [
+              if (widget.onRetryAdmin != null)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: widget.onRetryAdmin,
+                  child: const Text('Coba cek akses admin'),
                 ),
-              ),
-              if (_mapVisited)
-                TickerMode(
-                  enabled: showingMap,
-                  child: ExcludeFocus(
-                    excluding: !showingMap,
-                    child: MyReportMapScreen(
-                      key: ValueKey((widget.uid, repository)),
-                      uid: widget.uid,
-                      repository: repository,
-                      onOpenReport: (id) => _openReport(id, from: _Section.map),
-                    ),
+              if (widget.onOpenAdmin != null)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: widget.onOpenAdmin,
+                  child: const Text('Admin'),
+                ),
+              if (notifications != null &&
+                  showingHome &&
+                  !showingDetail &&
+                  !showingNotifications)
+                GuideTarget(
+                  'bell',
+                  child: NotificationBell(
+                    center: notifications,
+                    onPressed: _openNotifications,
                   ),
                 ),
             ],
+            title: showingDetail
+                ? const HeaderTitle('Detail laporan')
+                : showingListing
+                ? const HeaderTitle('Aksi terbuka')
+                : showingFundraising
+                ? const HeaderTitle('Galang dana terbuka')
+                : showingNotifications
+                ? const HeaderTitle('Notifikasi')
+                : HeaderTitle(_section.title, subtitle: _section.subtitle),
+            leading: showingNotifications
+                ? IconButton(
+                    icon: const BackButtonIcon(),
+                    tooltip: 'Tutup notifikasi',
+                    onPressed: () => _select(_Section.home),
+                  )
+                : showingFundraising
+                ? IconButton(
+                    icon: const BackButtonIcon(),
+                    tooltip: 'Tutup ringkasan kampanye',
+                    onPressed: () => _select(_Section.home),
+                  )
+                : showingListing
+                ? IconButton(
+                    icon: const BackButtonIcon(),
+                    tooltip: 'Tutup aksi terbuka',
+                    onPressed: () => widget.onSelectListing(null),
+                  )
+                : showingDetail
+                ? IconButton(
+                    icon: const BackButtonIcon(),
+                    tooltip: _section == _Section.map
+                        ? 'Kembali ke peta'
+                        : 'Kembali ke daftar laporan',
+                    onPressed: () => _select(_section),
+                  )
+                : null,
           ),
-        ),
-        bottomNavigationBar: _ReresikNavigationBar(
-          selected: _section,
-          onSelected: _select,
+          body: SafeArea(
+            // Pages add the bar height themselves, so they can scroll behind it.
+            bottom: false,
+            child: IndexedStack(
+              index: reporting ? 1 : (showingMap ? 2 : 0),
+              children: [
+                _buildSection(context),
+                TickerMode(
+                  enabled: reporting,
+                  child: ExcludeFocus(
+                    excluding: !reporting,
+                    child: ReportScreen(
+                      uid: widget.uid,
+                      active: reporting,
+                      services: widget.reports,
+                      onViewReport: _openReport,
+                    ),
+                  ),
+                ),
+                if (_mapVisited)
+                  TickerMode(
+                    enabled: showingMap,
+                    child: ExcludeFocus(
+                      excluding: !showingMap,
+                      child: MyReportMapScreen(
+                        key: ValueKey((widget.uid, repository)),
+                        uid: widget.uid,
+                        repository: repository,
+                        onOpenReport: (id) =>
+                            _openReport(id, from: _Section.map),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: _ReresikNavigationBar(
+            selected: _section,
+            onSelected: _select,
+          ),
         ),
       ),
     );
@@ -504,7 +535,7 @@ class _ReresikShellState extends State<ReresikShell> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: switch (_section) {
         _Section.home => [
           Text('Reresik', style: Theme.of(context).textTheme.headlineMedium),

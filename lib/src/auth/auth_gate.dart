@@ -10,7 +10,9 @@ import '../fundraising/simulated_disbursement.dart';
 import '../navigation/reresik_shell.dart';
 import '../notification/app_notification.dart';
 import '../notification/push_service.dart';
-import '../onboarding/onboarding.dart';
+import '../onboarding/feature_guide.dart';
+import '../onboarding/intro_setting.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../report/admin_cleanup_screen.dart';
 import '../report/cleanup_review.dart';
 import '../report/report.dart';
@@ -25,6 +27,7 @@ class AuthGate extends StatefulWidget {
     super.key,
     required this.auth,
     this.themeMode,
+    this.intro,
     required this.reports,
     required this.listings,
     this.enrollments,
@@ -40,6 +43,7 @@ class AuthGate extends StatefulWidget {
 
   final AuthService auth;
   final ThemeModeSetting? themeMode;
+  final IntroSetting? intro;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
   final WorkPartyEnrollmentRepository? enrollments;
@@ -62,6 +66,10 @@ class _AuthGateState extends State<AuthGate> {
       widget.auth is AdminAuth ? widget.auth as AdminAuth : null;
   StreamSubscription<String?>? _tokens;
   bool _submitting = false;
+
+  // A shared link opens its invitation first; the introduction can wait.
+  late bool _introduce =
+      widget.intro?.onboarded == false && widget.listingId == null;
   String? _adminUid;
   bool _adminOpen = false;
   bool _refreshing = false;
@@ -193,6 +201,16 @@ class _AuthGateState extends State<AuthGate> {
 
         final user = snapshot.data;
         if (user != null && !_submitting) {
+          if (_introduce) {
+            return OnboardingScreen(
+              uid: user.uid,
+              push: widget.push,
+              onDone: () {
+                unawaited(widget.intro?.finishOnboarding());
+                setState(() => _introduce = false);
+              },
+            );
+          }
           final reports = widget.reports?.repository;
           final adminAllowed =
               _adminUid == user.uid && _adminAuth?.currentUid == user.uid;
@@ -202,6 +220,7 @@ class _AuthGateState extends State<AuthGate> {
               user: user,
               auth: widget.auth,
               themeMode: widget.themeMode,
+              intro: widget.intro,
               push: widget.push,
             ),
             uid: user.uid,
@@ -214,6 +233,7 @@ class _AuthGateState extends State<AuthGate> {
             disbursements: widget.disbursements,
             notifications: widget.notifications,
             push: widget.push,
+            intro: widget.intro,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
             onOpenAdmin: reports is CleanupReviewRepository && adminAllowed
@@ -283,12 +303,14 @@ class _AccountPanel extends StatefulWidget {
     required this.user,
     required this.auth,
     required this.themeMode,
+    required this.intro,
     required this.push,
   });
 
   final ReresikUser user;
   final AuthService auth;
   final ThemeModeSetting? themeMode;
+  final IntroSetting? intro;
   final PushService? push;
 
   @override
@@ -311,16 +333,18 @@ class _AccountPanelState extends State<_AccountPanel> {
     }
   }
 
-  void _openIntroduction() {
+  Future<void> _replayIntroduction() async {
     final navigator = Navigator.of(context);
-    unawaited(
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              OnboardingScreen(onDone: navigator.pop, doneLabel: 'Selesai'),
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => OnboardingScreen(
+          uid: widget.user.uid,
+          onDone: navigator.pop,
+          doneLabel: 'Selesai',
         ),
       ),
     );
+    await widget.intro?.resetGuides();
   }
 
   Future<void> _signOut() async {
@@ -350,16 +374,19 @@ class _AccountPanelState extends State<_AccountPanel> {
         Text(widget.user.email),
         const SizedBox(height: 24),
         if (widget.themeMode case final setting?) ...[
-          ThemeModePicker(setting: setting),
+          GuideTarget('profil-tema', child: ThemeModePicker(setting: setting)),
           const SizedBox(height: 24),
         ],
         OutlinedButton(
           onPressed: _busy ? null : _copyAccountCode,
           child: const Text('Salin kode akun'),
         ),
-        OutlinedButton(
-          onPressed: _busy ? null : _openIntroduction,
-          child: const Text('Lihat tutorial lagi'),
+        GuideTarget(
+          'profil-panduan',
+          child: OutlinedButton(
+            onPressed: _busy ? null : _replayIntroduction,
+            child: const Text('Lihat ulang panduan'),
+          ),
         ),
         OutlinedButton(
           onPressed: _busy ? null : _signOut,

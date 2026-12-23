@@ -26,7 +26,11 @@ void main() {
 
     for (final index in [1, 2, 3, 4, 0]) {
       final title = titles[index];
-      await tester.tap(find.descendant(of: bar, matching: find.text(title)));
+      await tester.tap(
+        title == 'Lapor'
+            ? find.byKey(const ValueKey('navigation-report-button'))
+            : find.descendant(of: bar, matching: find.text(title)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(AppBar, title), findsOneWidget);
@@ -62,7 +66,7 @@ void main() {
     expect(tester.getCenter(find.byIcon(Icons.home_outlined)), homeCenter);
   });
 
-  testWidgets('Tombol Lapor menonjol di tengah dan dapat diketuk di tepinya', (
+  testWidgets('Tombol Lapor di tengah dan dapat diketuk di tepinya', (
     tester,
   ) async {
     await _openApp(tester);
@@ -71,11 +75,7 @@ void main() {
     final bar = find.byKey(const ValueKey('reresik-navigation-bar'));
     final rect = tester.getRect(button);
     expect(rect.center.dx, tester.getCenter(bar).dx);
-    expect(rect.size, const Size.square(52));
-    expect(
-      rect.center.dy,
-      lessThan(tester.getCenter(find.byIcon(Icons.home)).dy),
-    );
+    expect(rect.size, const Size.square(50));
 
     await tester.tapAt(rect.topCenter + const Offset(0, 3));
     await tester.pumpAndSettle();

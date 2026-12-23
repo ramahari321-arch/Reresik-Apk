@@ -252,7 +252,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Notifikasi'), findsOneWidget);
     expect(find.text('Judul a'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Judul a, belum dibaca')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Judul a, belum dibaca')),
+      findsOneWidget,
+    );
     expect(_bell, findsNothing);
 
     await tester.tap(find.byTooltip('Tutup notifikasi'));

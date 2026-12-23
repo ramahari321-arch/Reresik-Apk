@@ -109,7 +109,10 @@ class _MyJoinedWorkPartiesState extends State<MyJoinedWorkParties> {
           ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            padding: pagePadding(
+              context,
+              const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            ),
             children: [
               if (repository == null)
                 const Text('Layanan pendaftaran belum tersedia.')
@@ -183,7 +186,7 @@ class _JoinedWorkPartyDetailState extends State<_JoinedWorkPartyDetail> {
   Widget build(BuildContext context) {
     final listing = widget.registration.listing;
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,

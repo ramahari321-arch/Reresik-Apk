@@ -85,6 +85,8 @@ void main() {
         (p.text, p.card),
         (p.mutedText, p.background),
         (p.mutedText, p.card),
+        (p.text, p.field),
+        (p.mutedText, p.field),
         (p.primary, p.background),
         (p.primary, p.card),
         (p.onPrimary, p.primary),
@@ -101,10 +103,5 @@ void main() {
         );
       }
     }
-    // The Lapor symbol is an icon, which needs 3.
-    expect(
-      _contrast(Colors.white, ReresikPalette.leaf),
-      greaterThanOrEqualTo(3),
-    );
   });
 }

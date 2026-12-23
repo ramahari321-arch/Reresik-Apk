@@ -27,8 +27,9 @@ final _description = find.byWidgetPredicate(
       widget is TextField && widget.decoration?.labelText == 'Deskripsi',
 );
 
-Finder _tab(String title) =>
-    find.descendant(of: _bar, matching: find.text(title));
+Finder _tab(String title) => title == 'Lapor'
+    ? find.byKey(const ValueKey('navigation-report-button'))
+    : find.descendant(of: _bar, matching: find.text(title));
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);

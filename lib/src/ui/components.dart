@@ -61,6 +61,86 @@ class HeaderTitle extends StatelessWidget {
   );
 }
 
+/// Leaf mark and name, for use on photos.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: const Color(0x40FFFFFF),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Icon(Icons.eco_outlined, size: 20, color: Colors.white),
+      ),
+      const SizedBox(width: 10),
+      const Flexible(
+        child: Text(
+          'Reresik',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Position within a short series of pages.
+class PageDots extends StatelessWidget {
+  const PageDots({
+    super.key,
+    required this.count,
+    required this.page,
+    this.size = 8,
+  });
+
+  final int count;
+  final int page;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    return Semantics(
+      label: 'Halaman ${page + 1} dari $count',
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var index = 0; index < count; index++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: EdgeInsetsDirectional.only(start: index == 0 ? 0 : 6),
+              width: index == page ? size * 3 : size,
+              height: size,
+              decoration: BoxDecoration(
+                color: index == page ? palette.primary : palette.outline,
+                borderRadius: BorderRadius.circular(size / 2),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Page padding that also clears the floating navigation bar.
+EdgeInsets pagePadding(
+  BuildContext context, [
+  EdgeInsets padding = const EdgeInsets.all(24),
+]) => padding.copyWith(
+  bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
+);
+
 /// White card with a title and a supporting line that opens something.
 class CardTile extends StatelessWidget {
   const CardTile({

@@ -141,6 +141,13 @@ luar tampilan, atau lokasinya tidak dapat digambar. Kembali dari detail
 mempertahankan tampilan peta dan halaman yang sudah dimuat. Riwayat lengkap ada
 di **Aksi Saya**.
 
+## Onboarding dan panduan
+
+Setelah login pertama, aplikasi menampilkan 5 slide perkenalan. Sesudahnya,
+panduan menyorot tombol di tiap halaman saat pertama dibuka. Keduanya dicatat di
+HP dan bisa diulang lewat **Profil > Lihat ulang panduan**. Foto di
+`assets/photos/` dibuat dengan AI.
+
 ## Notifikasi
 
 Lonceng di **Beranda** membuka daftar notifikasi: bukti disetujui atau ditolak,
