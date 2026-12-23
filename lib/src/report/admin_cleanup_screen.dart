@@ -10,6 +10,7 @@ import 'cleanup_review.dart';
 import 'decode_report_photo.dart';
 import 'report.dart';
 import 'report_photo_client.dart';
+import '../ui/components.dart';
 
 class AdminCleanupScreen extends StatefulWidget {
   const AdminCleanupScreen({
@@ -272,7 +273,10 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
     },
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Verifikasi pembersihan'),
+        title: const HeaderTitle(
+          'Verifikasi pembersihan',
+          subtitle: 'Admin · khusus pengelola',
+        ),
         leading: IconButton(
           tooltip: 'Kembali',
           icon: const BackButtonIcon(),
@@ -340,13 +344,11 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
               if (!_busy && _items.isEmpty && _error == null)
                 const Text('Tidak ada bukti menunggu verifikasi.'),
               for (final item in _items.values)
-                ListTile(
-                  title: Text(
-                    '${item.report.category} · ${item.report.volume}',
-                  ),
-                  subtitle: Text(
-                    '${item.report.fundraisingAction != null ? 'Kampanye dana simulasi · ' : 'Kerja bakti · '}${formatReportDate(context, item.report.cleanupEvidence!.submittedAt)}',
-                  ),
+                CardTile(
+                  icon: Icons.fact_check_outlined,
+                  title: '${item.report.category} · ${item.report.volume}',
+                  subtitle:
+                      '${item.report.fundraisingAction != null ? 'Kampanye dana simulasi · ' : 'Kerja bakti · '}${formatReportDate(item.report.cleanupEvidence!.submittedAt)}',
                   onTap: _busy ? null : () => _open(item),
                 ),
               if (_next != null)
@@ -373,7 +375,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
         const Text(
           'Bukti kampanye dana simulasi. Persetujuan bukti bukan pencairan dana.',
         ),
-      Text('Bukti dikirim: ${formatReportDate(context, evidence.submittedAt)}'),
+      Text('Bukti dikirim: ${formatReportDate(evidence.submittedAt)}'),
       Text(
         'Jarak menurut perangkat: ${evidence.distanceMeters.toStringAsFixed(1)} m',
       ),

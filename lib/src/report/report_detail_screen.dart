@@ -14,6 +14,7 @@ import 'report_photo_client.dart';
 import 'report_cleanup_section.dart';
 import 'report_fundraising_section.dart';
 import 'report_work_party_section.dart';
+import '../ui/components.dart';
 
 class ReportDetailScreen extends StatefulWidget {
   const ReportDetailScreen({
@@ -124,7 +125,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            Text('Status: ${report.status}'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusChip(report.status),
+            ),
+            const SizedBox(height: 8),
             if (report.fundraisingListingId != null &&
                 widget.disbursements != null)
               SimulatedDisbursementSection(
@@ -142,8 +147,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 ),
               ),
             Text('Volume: ${report.volume}'),
-            Text('Dikirim: ${formatReportDate(context, report.createdAt)}'),
-            Text('Waktu foto: ${formatReportDate(context, report.capturedAt)}'),
+            Text('Dikirim: ${formatReportDate(report.createdAt)}'),
+            Text('Waktu foto: ${formatReportDate(report.capturedAt)}'),
             const SizedBox(height: 8),
             Text('Deskripsi: ${report.description}'),
             const SizedBox(height: 8),

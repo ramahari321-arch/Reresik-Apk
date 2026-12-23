@@ -251,13 +251,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(listings.lists, 1);
-      expect(find.text('Target Rp50000'), findsOneWidget);
+      expect(find.text('Target Rp50.000'), findsOneWidget);
       expect(find.textContaining('Sampah pribadi'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.text('Segarkan kampanye'));
       await tester.pumpAndSettle();
       expect(listings.lists, 2);
-      await tester.tap(find.text('Target Rp50000'));
+      await tester.tap(find.text('Target Rp50.000'));
       expect(opened, listing.id);
       await tester.pumpWidget(
         MaterialApp(
@@ -275,7 +275,7 @@ void main() {
         find.text('Simulasi; belum ada donasi atau pembayaran.'),
         findsOneWidget,
       );
-      expect(find.text('Target Rp50000'), findsOneWidget);
+      expect(find.text('Target Rp50.000'), findsOneWidget);
       expect(find.textContaining('Sampah pribadi'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.textContaining('Donasi', findRichText: true), findsNothing);

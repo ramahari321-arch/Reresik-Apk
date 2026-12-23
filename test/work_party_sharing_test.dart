@@ -13,6 +13,7 @@ import 'package:reresik/src/sharing/work_party_feed.dart';
 import 'package:reresik/src/sharing/work_party_invitation.dart';
 import 'package:reresik/src/sharing/work_party_listing.dart';
 import 'package:reresik/src/sharing/work_party_link.dart';
+import 'package:reresik/src/ui/components.dart';
 
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
@@ -1078,14 +1079,20 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Aksi Saya'));
     await _tap(tester, find.text('Plastik'));
-    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+    expect(
+      find.widgetWithText(StatusChip, 'Menunggu Verifikasi'),
+      findsOneWidget,
+    );
     expect(find.text('Lokasi sesuai (≤50 m).'), findsOneWidget);
     expect(find.text('Buka pendaftaran'), findsNothing);
     expect(find.text('Ambil bukti pembersihan'), findsNothing);
     await _tap(tester, find.text('Tarik aksi'));
     await _tap(tester, find.text('Konfirmasi tarik'));
     expect(withdrawals, [_id]);
-    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+    expect(
+      find.widgetWithText(StatusChip, 'Menunggu Verifikasi'),
+      findsOneWidget,
+    );
   });
 }
 

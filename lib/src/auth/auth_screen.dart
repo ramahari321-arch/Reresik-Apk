@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'auth_service.dart';
+import '../ui/components.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -93,7 +94,12 @@ class _AuthScreenState extends State<AuthScreen> {
     final heading = _registering ? 'Buat akun' : 'Masuk';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Reresik')),
+      appBar: AppBar(
+        title: const HeaderTitle(
+          'Reresik',
+          subtitle: 'Aksi kecilmu, perubahan besar untuk lingkungan.',
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),

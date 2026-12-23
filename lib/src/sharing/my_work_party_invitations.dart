@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'work_party_enrollment.dart';
 import 'work_party_feed.dart';
 import 'work_party_invitation.dart';
+import '../ui/components.dart';
 
 class MyWorkPartyInvitations extends StatefulWidget {
   const MyWorkPartyInvitations({
@@ -123,11 +124,10 @@ class _MyWorkPartyInvitationsState extends State<MyWorkPartyInvitations> {
                 else if (_invitations.isEmpty && !_loading)
                   const Text('Belum ada undangan.'),
                 for (final invitation in _invitations)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(invitation.listing.area.label),
-                    subtitle: Text(invitation.listing.schedule),
-                    trailing: const Icon(Icons.chevron_right),
+                  CardTile(
+                    icon: Icons.mail_outline,
+                    title: invitation.listing.area.label,
+                    subtitle: invitation.listing.schedule,
                     onTap: () =>
                         setState(() => _selected = invitation.listing.id),
                   ),

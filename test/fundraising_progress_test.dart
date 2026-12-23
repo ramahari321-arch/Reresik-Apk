@@ -36,7 +36,8 @@ void main() {
 
   test('progress accepts exact aggregate values', () {
     final progress = FundraisingProgress.fromFields({
-      'donatedRupiah': 125000, 'donationCount': 2,
+      'donatedRupiah': 125000,
+      'donationCount': 2,
     });
     expect(progress.totalRupiah, 125000);
     expect(progress.donorCount, 2);

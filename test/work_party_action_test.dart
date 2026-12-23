@@ -8,6 +8,7 @@ import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/report_work_party_section.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/ui/components.dart';
 
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
@@ -104,9 +105,13 @@ Future<void> _fill(
   await _enter(tester, _quota, '100');
 }
 
-String _futureScheduleText() => WorkPartyTimeZone.wita.formatSchedule(
-  DateTime.now().add(const Duration(days: 2)),
-);
+/// `DD-MM-YYYY, HH:mm` in WITA, the format the form expects.
+String _futureScheduleText() {
+  final time = DateTime.now().toUtc().add(const Duration(days: 2, hours: 8));
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${two(time.day)}-${two(time.month)}-${time.year}, '
+      '${two(time.hour)}:${two(time.minute)}';
+}
 
 Future<void> _fillFuture(WidgetTester tester) async {
   final schedule = _futureScheduleText();
@@ -313,7 +318,7 @@ void main() {
     );
     expect(find.text('Akurasi GPS bukti: ±13.5 m'), findsOneWidget);
     await _tap(tester, find.text('Kirim bukti pembersihan'));
-    expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
     expect(find.text('Ambil ulang bukti'), findsNothing);
 
     await _tap(tester, find.byTooltip('Kembali ke daftar laporan'));
@@ -331,7 +336,10 @@ void main() {
     await _tap(tester, find.text('Kirim bukti pembersihan'));
     expect(attempts.last.attemptId, isNot(attempts.first.attemptId));
     expect(attempts.last.distanceMeters, closeTo(111.3, .2));
-    expect(find.text('Status: Menunggu Verifikasi'), findsOneWidget);
+    expect(
+      find.widgetWithText(StatusChip, 'Menunggu Verifikasi'),
+      findsOneWidget,
+    );
     expect(find.text('Bukti pembersihan dikirim.'), findsOneWidget);
   });
 
@@ -392,7 +400,7 @@ void main() {
         expect(timestamp!.isUtc, isTrue);
         expect(
           zone.formatSchedule(timestamp.toLocal()),
-          '29-02-2028, 00:15 ${zone.label}',
+          '29 Feb 2028, 00:15 ${zone.label}',
         );
       }
 
@@ -485,7 +493,7 @@ void main() {
       await _tap(tester, find.text(_save));
       expect(find.text('Jadwal ditolak server.'), findsOneWidget);
       expect(find.text(_success), findsNothing);
-      expect(find.text('Status: Dilaporkan'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Dilaporkan'), findsOneWidget);
       expect(tester.widget<TextField>(_field(_meetingPoint)).enabled, isTrue);
       expect(repository.actionCalls, hasLength(1));
     },
@@ -512,7 +520,7 @@ void main() {
       await tester.tap(save);
       await tester.pump();
       expect(find.text(_success), findsNothing);
-      expect(find.text('Status: Dilaporkan'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Dilaporkan'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, _save))
@@ -531,7 +539,7 @@ void main() {
       pending.complete((report: current, conflict: false));
       await tester.pumpAndSettle();
       expect(find.text(_success), findsOneWidget);
-      expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
       expect(find.text('Ambil bukti pembersihan'), findsNothing);
       expect(find.text('Titik temu: Balai warga'), findsOneWidget);
       expect(find.text('Kuota relawan: 100'), findsOneWidget);
@@ -612,7 +620,7 @@ void main() {
       await _tap(tester, find.text(_check));
       expect(repository.actionChecks.last.action, same(original));
       expect(find.text(_success), findsOneWidget);
-      expect(find.text('Jadwal: 02-01-2027, 08:01 WITA'), findsOneWidget);
+      expect(find.text('Jadwal: 2 Jan 2027, 08:01 WITA'), findsOneWidget);
     },
   );
 
@@ -640,8 +648,8 @@ void main() {
     await _tap(tester, find.text(_save));
 
     expect(find.text(_conflict), findsOneWidget);
-    expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
-    expect(find.text('Jadwal: 03-05-2027, 05:00 WIT'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
+    expect(find.text('Jadwal: 3 Mei 2027, 05:00 WIT'), findsOneWidget);
     expect(find.text('Titik temu: Lapangan'), findsOneWidget);
     expect(find.text('Kuota relawan: 9'), findsOneWidget);
     expect(find.text(_success), findsNothing);
@@ -685,7 +693,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_start), findsOneWidget);
     expect(find.text(_success), findsNothing);
-    expect(find.text('Status: Dilaporkan'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Dilaporkan'), findsOneWidget);
     expect(repository.detailCalls, hasLength(2));
   });
 }

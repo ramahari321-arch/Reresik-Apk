@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'work_party_action.dart';
 import 'fundraising_action.dart';
+import '../ui/format.dart';
 
 const reportPhotoByteLimit = 1024 * 1024;
 const reportPhotoMaxDimension = 1280;
@@ -183,15 +184,8 @@ class ReportPage {
   final ReportCursor? next;
 }
 
-String formatReportDate(BuildContext context, DateTime timestamp) {
-  final localizations = MaterialLocalizations.of(context);
-  final date = timestamp.toLocal();
-  final time = localizations.formatTimeOfDay(
-    TimeOfDay.fromDateTime(date),
-    alwaysUse24HourFormat: true,
-  );
-  return '${localizations.formatShortDate(date)}, $time';
-}
+String formatReportDate(DateTime timestamp) =>
+    formatDateTime(timestamp.toLocal());
 
 class ReportFailure implements Exception {
   const ReportFailure(this.message);

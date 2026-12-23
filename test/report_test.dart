@@ -11,6 +11,7 @@ import 'package:reresik/main.dart';
 import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/ui/components.dart';
 
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
@@ -281,8 +282,8 @@ void main() {
       expect(find.text('Laporan berhasil dikirim.'), findsOneWidget);
       await _tap(tester, find.text('Lihat laporan'));
 
-      expect(find.text('Status: Aksi Berjalan'), findsOneWidget);
-      expect(find.text('Jadwal: 02-05-2027, 07:00 WIB'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
+      expect(find.text('Jadwal: 2 Mei 2027, 07:00 WIB'), findsOneWidget);
       expect(find.text('Mulai kerja bakti'), findsNothing);
       expect(repository.detailCalls.single.id, original.id);
       expect(repository.actionCalls, isEmpty);

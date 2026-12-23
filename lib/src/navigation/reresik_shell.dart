@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
@@ -22,18 +20,29 @@ import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_feed.dart';
 import '../sharing/work_party_listing.dart';
 import '../sharing/work_party_invitation.dart';
+import '../ui/components.dart';
+import '../ui/theme.dart';
+
+part 'navigation_bar.dart';
 
 enum _Section {
-  home('Beranda', Icons.home_outlined),
-  map('Peta', Icons.map_outlined),
-  report('Lapor', Icons.add_a_photo_outlined),
-  activities('Aksi Saya', Icons.volunteer_activism_outlined),
-  profile('Profil', Icons.person_outline);
+  home('Beranda', null, Icons.home_outlined, Icons.home),
+  map('Peta', 'Titik laporan milikmu', Icons.map_outlined, Icons.map),
+  report('Lapor', 'Foto dan tandai lokasinya', Icons.add, Icons.add),
+  activities(
+    'Aksi Saya',
+    'Pantau kontribusimu',
+    Icons.favorite_border,
+    Icons.favorite,
+  ),
+  profile('Profil', 'Akunmu di Reresik', Icons.person_outline, Icons.person);
 
-  const _Section(this.title, this.icon);
+  const _Section(this.title, this.subtitle, this.icon, this.selectedIcon);
 
   final String title;
+  final String? subtitle;
   final IconData icon;
+  final IconData selectedIcon;
 }
 
 class ReresikShell extends StatefulWidget {
@@ -193,24 +202,24 @@ class _ReresikShellState extends State<ReresikShell> {
           actions: [
             if (widget.onRetryAdmin != null)
               TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: widget.onRetryAdmin,
                 child: const Text('Coba cek akses admin'),
               ),
             if (widget.onOpenAdmin != null)
               TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: widget.onOpenAdmin,
                 child: const Text('Admin'),
               ),
           ],
-          title: Text(
-            showingDetail
-                ? 'Detail laporan'
-                : showingListing
-                ? 'Aksi terbuka'
-                : showingFundraising
-                ? 'Galang dana terbuka'
-                : _section.title,
-          ),
+          title: showingDetail
+              ? const HeaderTitle('Detail laporan')
+              : showingListing
+              ? const HeaderTitle('Aksi terbuka')
+              : showingFundraising
+              ? const HeaderTitle('Galang dana terbuka')
+              : HeaderTitle(_section.title, subtitle: _section.subtitle),
           leading: showingFundraising
               ? IconButton(
                   icon: const BackButtonIcon(),
@@ -402,159 +411,6 @@ class _ReresikShellState extends State<ReresikShell> {
         _Section.map || _Section.report || _Section.activities => [],
         _Section.profile => [widget.profile],
       },
-    );
-  }
-}
-
-class _ReresikNavigationBar extends StatelessWidget {
-  const _ReresikNavigationBar({
-    required this.selected,
-    required this.onSelected,
-  });
-
-  static const double _iconTop = 10;
-  static const double _iconHeight = 32;
-
-  final _Section selected;
-  final ValueChanged<_Section> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Material(
-      key: const ValueKey('reresik-navigation-bar'),
-      color: colors.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 80,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final slotWidth = constraints.maxWidth / _Section.values.length;
-
-              return Stack(
-                children: [
-                  AnimatedPositionedDirectional(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    start: slotWidth * selected.index,
-                    top: _iconTop,
-                    width: slotWidth,
-                    child: Center(
-                      child: DecoratedBox(
-                        key: const ValueKey('navigation-selection-indicator'),
-                        decoration: ShapeDecoration(
-                          color: colors.secondaryContainer,
-                          shape: const StadiumBorder(),
-                        ),
-                        child: SizedBox(
-                          width: math.min(64, slotWidth * .94),
-                          height: _iconHeight,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: Semantics(
-                      role: SemanticsRole.tabBar,
-                      explicitChildNodes: true,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final section in _Section.values)
-                            Expanded(
-                              child: _NavigationTab(
-                                section: section,
-                                selected: section == selected,
-                                onTap: () => onSelected(section),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavigationTab extends StatelessWidget {
-  const _NavigationTab({
-    required this.section,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _Section section;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isReport = section == _Section.report;
-    final icon = Icon(
-      section.icon,
-      color: isReport ? const Color(0xFF3B2D00) : theme.colorScheme.onSurface,
-    );
-
-    return Semantics(
-      role: SemanticsRole.tab,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            2,
-            _ReresikNavigationBar._iconTop,
-            2,
-            0,
-          ),
-          child: Column(
-            children: [
-              SizedBox(
-                height: _ReresikNavigationBar._iconHeight,
-                child: Center(
-                  child: isReport
-                      ? DecoratedBox(
-                          decoration: const ShapeDecoration(
-                            color: Color(0xFFFFD86B),
-                            shape: StadiumBorder(),
-                          ),
-                          child: SizedBox(
-                            width: 48,
-                            height: double.infinity,
-                            child: icon,
-                          ),
-                        )
-                      : icon,
-                ),
-              ),
-              const SizedBox(height: 4),
-              MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Text(
-                  section.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

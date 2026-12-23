@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fundraising_listing.dart';
 import 'simulated_donation.dart';
+import '../ui/format.dart';
+import '../ui/components.dart';
 
 class FundraisingFeed extends StatefulWidget {
   const FundraisingFeed({
@@ -102,15 +104,12 @@ class _FundraisingFeedState extends State<FundraisingFeed> {
       else if (_listings.isEmpty)
         const Text('Belum ada kampanye aktif.'),
       for (final listing in _listings)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text('Target Rp${listing.targetRupiah}'),
-          subtitle: Text(
-            listing.progress == null
-                ? 'Batas ${listing.deadline} · Progres sejak fitur ini belum tersedia'
-                : 'Tercatat Rp${listing.progress!.totalRupiah} · Batas ${listing.deadline}',
-          ),
-          trailing: const Icon(Icons.chevron_right),
+        CardTile(
+          icon: Icons.savings_outlined,
+          title: 'Target ${formatRupiah(listing.targetRupiah)}',
+          subtitle: listing.progress == null
+              ? 'Batas ${listing.deadline} · Progres sejak fitur ini belum tersedia'
+              : 'Tercatat ${formatRupiah(listing.progress!.totalRupiah)} · Batas ${listing.deadline}',
           onTap: () => widget.onOpen(listing.id),
         ),
     ],
@@ -273,11 +272,11 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
       if (!_loading && !_failed && _listing == null)
         const Text('Kampanye tidak ditemukan.'),
       if (_listing case final listing?) ...[
-        Text('Target Rp${listing.targetRupiah}'),
+        Text('Target ${formatRupiah(listing.targetRupiah)}'),
         Text('Batas ${listing.deadline}'),
         if (listing.progress case final progress?) ...[
           Text(
-            'Donasi simulasi tercatat sejak fitur progres: Rp${progress.totalRupiah}',
+            'Donasi simulasi tercatat sejak fitur progres: ${formatRupiah(progress.totalRupiah)}',
           ),
           Text(
             '${progress.donorCount} akun berpartisipasi sejak fitur progres',
@@ -294,7 +293,7 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
           if (_donationMessage != null) Text(_donationMessage!),
           if (_donation != null)
             Text(
-              'Simulasi Anda: Rp${_donation!.amountRupiah}. Tidak ada uang berpindah.',
+              'Simulasi Anda: ${formatRupiah(_donation!.amountRupiah)}. Tidak ada uang berpindah.',
             ),
           if (!_donationChecked && !_donationBusy)
             OutlinedButton(
@@ -309,12 +308,13 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
               controller: _amount,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: 'Nominal simulasi (Rp1–Rp${listing.targetRupiah})',
+                labelText:
+                    'Nominal simulasi (Rp1–${formatRupiah(listing.targetRupiah)})',
               ),
             ),
             if (_confirming) ...[
               Text(
-                'Konfirmasi donasi simulasi Rp$_previewAmount. Tidak ada transfer, pembayaran, atau saldo nyata.',
+                'Konfirmasi donasi simulasi ${formatRupiah(_previewAmount!)}. Tidak ada transfer, pembayaran, atau saldo nyata.',
               ),
               FilledButton(
                 onPressed: _confirm,

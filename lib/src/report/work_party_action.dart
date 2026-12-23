@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../ui/format.dart';
+
 const workPartyScheduleLimit = Duration(days: 365);
 const workPartyMeetingPointLimit = 160;
 const workPartyMeetingPointByteLimit = 640;
@@ -30,10 +32,7 @@ enum WorkPartyTimeZone {
 
   String formatSchedule(DateTime scheduledAt) {
     final wallClock = scheduledAt.toUtc().add(_offset);
-    String twoDigits(int value) => value.toString().padLeft(2, '0');
-    final year = wallClock.year.toString().padLeft(4, '0');
-    return '${twoDigits(wallClock.day)}-${twoDigits(wallClock.month)}-$year, '
-        '${twoDigits(wallClock.hour)}:${twoDigits(wallClock.minute)} $label';
+    return '${formatDateTime(wallClock)} $label';
   }
 }
 

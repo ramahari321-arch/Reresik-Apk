@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'simulated_disbursement.dart';
+import '../ui/format.dart';
 
 class SimulatedDisbursementSection extends StatefulWidget {
   const SimulatedDisbursementSection({
@@ -110,7 +111,7 @@ class _SimulatedDisbursementSectionState
       if (_error case final error?) Text(error),
       if (_record case final record?)
         Text(
-          'Tercatat simulasi Rp${record.amountRupiah} · ${record.createdAt.toLocal()}',
+          'Tercatat simulasi ${formatRupiah(record.amountRupiah)} · ${formatDateTime(record.createdAt.toLocal())}',
         ),
       if (!_loading && _record == null && _error == null)
         const Text('Belum ada catatan pencairan simulasi.'),

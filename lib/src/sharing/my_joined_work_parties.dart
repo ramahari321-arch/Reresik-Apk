@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'work_party_enrollment.dart';
+import '../ui/components.dart';
 
 class MyJoinedWorkParties extends StatefulWidget {
   const MyJoinedWorkParties({
@@ -115,11 +116,10 @@ class _MyJoinedWorkPartiesState extends State<MyJoinedWorkParties> {
               else if (_registrations.isEmpty && !_loading && !_failed)
                 const Text('Belum ada aksi yang diikuti.'),
               for (final registration in _registrations)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(registration.listing.area.label),
-                  subtitle: Text(registration.listing.schedule),
-                  trailing: const Icon(Icons.chevron_right),
+                CardTile(
+                  icon: Icons.groups_outlined,
+                  title: registration.listing.area.label,
+                  subtitle: registration.listing.schedule,
                   onTap: () => setState(() => _selected = registration),
                 ),
               if (next != null)

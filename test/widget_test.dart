@@ -16,8 +16,6 @@ Future<void> _openApp(WidgetTester tester) async {
 }
 
 void main() {
-  const indicator = ValueKey('navigation-selection-indicator');
-
   testWidgets('Navigasi bawah membuka kelima halaman Reresik', (tester) async {
     await _openApp(tester);
 
@@ -45,65 +43,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
-    expect(
-      tester.getCenter(find.byKey(indicator)),
-      tester.getCenter(find.byIcon(Icons.add_a_photo_outlined)),
-    );
     expect(find.text('Buat laporan'), findsNothing);
     expect(find.text('Buka kamera'), findsOneWidget);
   });
 
-  testWidgets('Indikator bergeser sementara ikon dan label tetap', (
-    tester,
-  ) async {
+  testWidgets('Hanya menu aktif yang memakai ikon terisi', (tester) async {
     await _openApp(tester);
 
-    final marker = find.byKey(indicator);
-    final homeIcon = find.byIcon(Icons.home_outlined);
-    final mapIcon = find.byIcon(Icons.map_outlined);
-    final mapLabel = find.text('Peta');
-    expect(marker, findsOneWidget);
-    final homeCenter = tester.getCenter(homeIcon);
-    final mapCenter = tester.getCenter(mapIcon);
-    final labelCenter = tester.getCenter(mapLabel);
-    final markerSize = tester.getSize(marker);
-    expect(tester.getCenter(marker), homeCenter);
+    expect(find.byIcon(Icons.home), findsOneWidget);
+    expect(find.byIcon(Icons.map_outlined), findsOneWidget);
+    final homeCenter = tester.getCenter(find.byIcon(Icons.home));
 
-    await tester.tap(mapLabel);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-
-    final slidingCenter = tester.getCenter(marker);
-    expect(
-      slidingCenter.dx,
-      allOf(greaterThan(homeCenter.dx), lessThan(mapCenter.dx)),
-    );
-    expect(slidingCenter.dy, homeCenter.dy);
-    expect(tester.getSize(marker), markerSize);
-    expect(tester.getCenter(homeIcon), homeCenter);
-    expect(tester.getCenter(mapIcon), mapCenter);
-
+    await tester.tap(find.text('Peta'));
     await tester.pumpAndSettle();
-    expect(tester.getCenter(marker), mapCenter);
-    expect(tester.getCenter(homeIcon), homeCenter);
-    expect(tester.getCenter(mapIcon), mapCenter);
-    expect(tester.getCenter(mapLabel.last), labelCenter);
+
+    expect(find.byIcon(Icons.map), findsOneWidget);
+    expect(find.byIcon(Icons.home), findsNothing);
+    expect(tester.getCenter(find.byIcon(Icons.home_outlined)), homeCenter);
   });
 
-  testWidgets('Indikator langsung pindah saat animasi dimatikan', (
+  testWidgets('Tombol Lapor menonjol di tengah dan dapat diketuk di tepinya', (
     tester,
   ) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _openApp(tester);
 
-    await tester.tap(find.text('Profil'));
-    await tester.pump();
-
+    final button = find.byKey(const ValueKey('navigation-report-button'));
+    final bar = find.byKey(const ValueKey('reresik-navigation-bar'));
+    final rect = tester.getRect(button);
+    expect(rect.center.dx, tester.getCenter(bar).dx);
+    expect(rect.size, const Size.square(52));
     expect(
-      tester.getCenter(find.byKey(indicator)),
-      tester.getCenter(find.byIcon(Icons.person_outline)),
+      rect.center.dy,
+      lessThan(tester.getCenter(find.byIcon(Icons.home)).dy),
     );
+
+    await tester.tapAt(rect.topCenter + const Offset(0, 3));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
   });
 }

@@ -11,6 +11,7 @@ import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
 import 'src/sharing/work_party_listing.dart';
+import 'src/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -103,9 +104,7 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       title: 'Reresik',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF23663E)),
-      ),
+      theme: reresikTheme(),
       home: service != null
           ? AuthGate(
               key: ValueKey(service),

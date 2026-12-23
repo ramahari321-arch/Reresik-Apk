@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
+import '../ui/components.dart';
 
 class MyReportsScreen extends StatefulWidget {
   const MyReportsScreen({
@@ -147,13 +148,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 );
               }
               final report = _reports[index];
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(report.category),
-                subtitle: Text(
-                  '${report.status} · ${formatReportDate(context, report.createdAt)}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
+              return CardTile(
+                icon: Icons.description_outlined,
+                title: report.category,
+                subtitle:
+                    '${report.status} · ${formatReportDate(report.createdAt)}',
                 onTap: () => widget.onOpenReport(report.id),
               );
             },

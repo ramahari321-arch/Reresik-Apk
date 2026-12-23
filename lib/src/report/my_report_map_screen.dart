@@ -223,7 +223,7 @@ class _MyReportMapScreenState extends State<MyReportMapScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: Text('${index + 1}. ${report.category}'),
                         subtitle: Text(
-                          '${report.status} · ${formatReportDate(context, report.createdAt)}'
+                          '${report.status} · ${formatReportDate(report.createdAt)}'
                           '${_plotPoint(report) == null ? '\nLokasi tidak dapat ditampilkan' : ''}',
                         ),
                         trailing: const Icon(Icons.chevron_right),

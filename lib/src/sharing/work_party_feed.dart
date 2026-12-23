@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'work_party_enrollment.dart';
 import 'work_party_invitation.dart';
 import 'work_party_listing.dart';
+import '../ui/components.dart';
 
 class WorkPartyFeed extends StatefulWidget {
   const WorkPartyFeed({
@@ -99,11 +100,10 @@ class _WorkPartyFeedState extends State<WorkPartyFeed> {
       else if (_listings.isEmpty)
         const Text('Belum ada kerja bakti terbuka yang akan datang.'),
       for (final listing in _listings)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(listing.area.label),
-          subtitle: Text(listing.schedule),
-          trailing: const Icon(Icons.chevron_right),
+        CardTile(
+          icon: Icons.groups_outlined,
+          title: listing.area.label,
+          subtitle: listing.schedule,
           onTap: () => widget.onOpen(listing.id),
         ),
     ],

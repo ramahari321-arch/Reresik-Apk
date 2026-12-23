@@ -312,12 +312,8 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
         if (rejection != null) Text('Catatan penolakan: ${rejection.note}'),
         if (evidence != null) ...[
           ..._distance(evidence.distanceMeters, evidence.accuracyMeters),
-          Text(
-            'Foto sesudah: ${formatReportDate(context, evidence.capturedAt)}',
-          ),
-          Text(
-            'Bukti dikirim: ${formatReportDate(context, evidence.submittedAt)}',
-          ),
+          Text('Foto sesudah: ${formatReportDate(evidence.capturedAt)}'),
+          Text('Bukti dikirim: ${formatReportDate(evidence.submittedAt)}'),
         ],
         if (_attempt.submitting || _cancelOpen != null || _pairing)
           LinearProgressIndicator(

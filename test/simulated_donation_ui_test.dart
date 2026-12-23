@@ -114,7 +114,7 @@ void main() {
       await tester.tap(find.text('Lanjut simulasi donasi'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Konfirmasi donasi simulasi Rp25000.'),
+        find.textContaining('Konfirmasi donasi simulasi Rp25.000.'),
         findsOneWidget,
       );
       expect(donations.confirms, isEmpty);
@@ -132,7 +132,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Simulasi Anda: Rp25000. Tidak ada uang berpindah.'),
+        find.text('Simulasi Anda: Rp25.000. Tidak ada uang berpindah.'),
         findsOneWidget,
       );
       expect(find.text('Lanjut simulasi donasi'), findsNothing);
@@ -141,7 +141,7 @@ void main() {
       await _open(tester, listings, donations);
       expect(donations.gets, ['$_id/$_uid', '$_id/$_uid']);
       expect(
-        find.text('Simulasi Anda: Rp25000. Tidak ada uang berpindah.'),
+        find.text('Simulasi Anda: Rp25.000. Tidak ada uang berpindah.'),
         findsOneWidget,
       );
       expect(find.text('Lanjut simulasi donasi'), findsNothing);
@@ -170,7 +170,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(donations.gets, ['$_id/$_uid', '$_id/$_uid']);
       expect(
-        find.text('Simulasi Anda: Rp1000. Tidak ada uang berpindah.'),
+        find.text('Simulasi Anda: Rp1.000. Tidak ada uang berpindah.'),
         findsOneWidget,
       );
       expect(find.text('Lanjut simulasi donasi'), findsNothing);

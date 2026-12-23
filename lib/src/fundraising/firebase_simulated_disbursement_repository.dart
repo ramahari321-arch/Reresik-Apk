@@ -58,7 +58,10 @@ class FirebaseSimulatedDisbursementRepository
       final target = data?['targetRupiah'];
       if (data?['donationCount'] is! int ||
           (data!['donationCount'] as int) < 1 ||
-          amount is! int || target is! int || amount < 1 || amount > target) {
+          amount is! int ||
+          target is! int ||
+          amount < 1 ||
+          amount > target) {
         throw StateError('Dana simulasi terkonfirmasi belum tersedia.');
       }
       transaction.set(receipt, {

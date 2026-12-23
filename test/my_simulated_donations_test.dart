@@ -66,15 +66,24 @@ void main() {
     await _show(tester, history, onOpen: opened.add, onBack: () => backs++);
 
     expect(history.calls, [('owner-1', null)]);
-    expect(find.text('Simulasi Rp12500'), findsOneWidget);
-    expect(find.text('Simulasi Rp3000'), findsOneWidget);
-    expect(find.textContaining('Kampanye listing-one - 2026-12-20'), findsOneWidget);
-    expect(find.textContaining('Kampanye listing-two - 2026-12-21'), findsOneWidget);
-    expect(find.textContaining('Catatan lama tetap dapat dilihat'), findsOneWidget);
+    expect(find.text('Simulasi Rp12.500'), findsOneWidget);
+    expect(find.text('Simulasi Rp3.000'), findsOneWidget);
+    expect(
+      find.textContaining('Kampanye listing-one · 20 Des 2026'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Kampanye listing-two · 21 Des 2026'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Catatan lama tetap dapat dilihat'),
+      findsOneWidget,
+    );
     expect(find.byType(TextField), findsNothing);
     expect(find.text('Konfirmasi donasi simulasi'), findsNothing);
 
-    await tester.tap(find.text('Simulasi Rp3000'));
+    await tester.tap(find.text('Simulasi Rp3.000'));
     expect(opened, ['listing-two']);
     await tester.tap(find.text('Kembali ke laporan saya'));
     expect(backs, 1);
@@ -117,7 +126,11 @@ void main() {
 
     await tester.tap(find.text('Muat riwayat berikutnya'));
     await tester.pumpAndSettle();
-    expect(history.calls, [('owner-1', null), ('owner-1', null), ('owner-1', cursor)]);
+    expect(history.calls, [
+      ('owner-1', null),
+      ('owner-1', null),
+      ('owner-1', cursor),
+    ]);
     expect(find.text('Simulasi Rp200'), findsOneWidget);
     expect(find.text('Simulasi Rp300'), findsOneWidget);
     expect(find.text('Muat riwayat berikutnya'), findsNothing);

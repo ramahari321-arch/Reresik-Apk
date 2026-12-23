@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'simulated_donation_history.dart';
+import '../ui/format.dart';
+import '../ui/components.dart';
 
 class MySimulatedDonations extends StatefulWidget {
   const MySimulatedDonations({
@@ -73,11 +75,11 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
       if (!_loading && !_failed && _items.isEmpty)
         const Text('Belum ada catatan simulasi baru.'),
       for (final item in _items)
-        ListTile(
-          title: Text('Simulasi Rp${item.amountRupiah}'),
-          subtitle: Text(
-            'Kampanye ${item.listingId} - ${item.createdAt.toLocal()}',
-          ),
+        CardTile(
+          icon: Icons.savings_outlined,
+          title: 'Simulasi ${formatRupiah(item.amountRupiah)}',
+          subtitle:
+              'Kampanye ${item.listingId} · ${formatDateTime(item.createdAt.toLocal())}',
           onTap: () => widget.onOpen(item.listingId),
         ),
       if (_next != null && !_loading)

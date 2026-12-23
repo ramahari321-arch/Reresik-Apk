@@ -6,6 +6,7 @@ import '../fundraising/fundraising_listing.dart';
 import 'fundraising_action.dart';
 import 'report.dart';
 import 'work_party_action.dart';
+import '../ui/format.dart';
 
 class ReportFundraisingSection extends StatefulWidget {
   const ReportFundraisingSection({
@@ -305,12 +306,12 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           Text('Simulasi: belum menerima donasi atau pembayaran.'),
-          Text('Target: Rp${action.targetRupiah}'),
+          Text('Target: ${formatRupiah(action.targetRupiah)}'),
           Text(
             'Batas waktu: ${action.timeZone.formatSchedule(action.deadlineAt)}',
           ),
           for (final item in action.costBreakdown)
-            Text('${item.description}: Rp${item.amountRupiah}'),
+            Text('${item.description}: ${formatRupiah(item.amountRupiah)}'),
           if (widget.publications != null) ...[
             const SizedBox(height: 8),
             if (_publicationMessage != null)
@@ -337,7 +338,7 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
                 _publicationPendingId == null)
               if (_confirmingPublication) ...[
                 Text(
-                  'Akun lain akan melihat target Rp${action.targetRupiah}, batas ${action.timeZone.formatSchedule(action.deadlineAt)}, dan zona waktu. Rincian biaya, foto, dan laporan tetap privat.',
+                  'Akun lain akan melihat target ${formatRupiah(action.targetRupiah)}, batas ${action.timeZone.formatSchedule(action.deadlineAt)}, dan zona waktu. Rincian biaya, foto, dan laporan tetap privat.',
                 ),
                 FilledButton(
                   onPressed: _publish,
