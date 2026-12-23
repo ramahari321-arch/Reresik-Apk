@@ -95,7 +95,7 @@ class _NavigationTab extends StatelessWidget {
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Color(0x332E7D32),
+                              color: Color(0x334F9318),
                               blurRadius: 10,
                               offset: Offset(0, 3),
                             ),
@@ -123,7 +123,7 @@ class _NavigationTab extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: color,
+                  color: selected || isReport ? ReresikColors.deepGreen : color,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),

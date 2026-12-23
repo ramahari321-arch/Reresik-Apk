@@ -25,7 +25,7 @@ class HeaderTitle extends StatelessWidget {
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w400,
-              color: Color(0xE6FFFFFF),
+              color: Colors.white,
             ),
           ),
       ],
@@ -86,7 +86,7 @@ class StatusChip extends StatelessWidget {
       'Aksi Berjalan' ||
       'Menunggu Verifikasi' => (ReresikColors.softYellow, Color(0xFF6B4A00)),
       'Bukti Ditolak' => (Color(0xFFFBE4E1), Color(0xFF8C2F26)),
-      _ => (ReresikColors.softGreen, ReresikColors.header),
+      _ => (ReresikColors.softGreen, ReresikColors.deepGreen),
     };
     return DecoratedBox(
       decoration: ShapeDecoration(

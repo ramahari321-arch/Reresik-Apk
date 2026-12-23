@@ -1,16 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Colours taken from the proposal mockups.
+/// Mockup palette built around the green chosen by the project owner.
 abstract final class ReresikColors {
-  static const header = Color(0xFF216B27);
-  static const primary = Color(0xFF2E7D32);
-  static const background = Color(0xFFF4F7F4);
-  static const outline = Color(0xFFDDE8DE);
-  static const softGreen = Color(0xFFE3F2E5);
+  static const primary = Color(0xFF4F9318);
+
+  /// Darker shade for small green text, where [primary] is hard to read.
+  static const deepGreen = Color(0xFF3A6C11);
+  static const background = Color(0xFFF7F9F4);
+  static const outline = Color(0xFFDFE8D6);
+  static const softGreen = Color(0xFFEBF4E0);
   static const softYellow = Color(0xFFFFF3D7);
   static const yellow = Color(0xFFFFB300);
-  static const text = Color(0xFF1C2B1E);
-  static const mutedText = Color(0xFF5B6B5E);
+  static const text = Color(0xFF1F2A17);
+  static const mutedText = Color(0xFF5C6852);
 }
 
 ThemeData reresikTheme() {
@@ -57,7 +59,7 @@ ThemeData reresikTheme() {
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: ReresikColors.header,
+      backgroundColor: ReresikColors.primary,
       foregroundColor: Colors.white,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -89,13 +91,17 @@ ThemeData reresikTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        foregroundColor: ReresikColors.deepGreen,
         shape: rounded,
         side: const BorderSide(color: ReresikColors.primary),
         textStyle: buttonText,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(textStyle: buttonText),
+      style: TextButton.styleFrom(
+        foregroundColor: ReresikColors.deepGreen,
+        textStyle: buttonText,
+      ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
