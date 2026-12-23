@@ -36,6 +36,8 @@ class _Push implements PushService {
   }
 
   @override
+  Future<void> disable(String uid) async => allowed = false;
+  @override
   Future<void> register(String uid) async => registered.add(uid);
   @override
   Future<void> unregister(String uid) async {}
@@ -105,7 +107,7 @@ void main() {
     await tester.tap(find.text('Mulai'));
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingScreen), findsNothing);
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
     expect((await _load()).onboarded, isTrue);
   });
 
@@ -198,11 +200,11 @@ void main() {
       await _open(tester, await _load({...onboarded}));
       expect(find.textContaining('PANDUAN'), findsNothing);
       await _awaitGuide(tester);
-      // Without a notification feed or an event only the two tabs exist.
-      expect(find.text('PANDUAN · 1/2'), findsOneWidget);
-      expect(find.text('Lihat di peta'), findsOneWidget);
-      await _next(tester);
-      expect(find.text('PANDUAN · 2/2'), findsOneWidget);
+      // Without a notification feed or an event four targets remain.
+      expect(find.text('PANDUAN · 1/4'), findsOneWidget);
+      expect(find.text('Cari aksi'), findsOneWidget);
+      await _next(tester, 3);
+      expect(find.text('PANDUAN · 4/4'), findsOneWidget);
       await tester.tap(find.text('Mengerti'));
       await _awaitGuide(tester);
       expect(find.textContaining('PANDUAN'), findsNothing);
@@ -242,7 +244,7 @@ void main() {
       await _awaitGuide(tester);
       await tester.tap(find.text('Profil'), warnIfMissed: false);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
     });
 
     testWidgets('Tombol kembali menutup panduan, bukan aplikasi', (
@@ -254,7 +256,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await _awaitGuide(tester);
       expect(find.textContaining('PANDUAN'), findsNothing);
-      expect(setting.isSeen('nav-peta'), isTrue);
+      expect(setting.isSeen('map-btn'), isTrue);
     });
 
     testWidgets('Lihat ulang panduan mengulang semuanya', (tester) async {
@@ -270,6 +272,8 @@ void main() {
       await _awaitGuide(tester);
       expect(find.textContaining('PANDUAN'), findsNothing);
 
+      await tester.ensureVisible(find.text('Lihat ulang panduan'));
+      await tester.pump();
       await tester.tap(find.text('Lihat ulang panduan'));
       await tester.pumpAndSettle();
       await _next(tester, 4);

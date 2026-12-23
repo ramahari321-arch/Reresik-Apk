@@ -12,6 +12,7 @@ abstract interface class PushService {
   /// The tap that opened the app, until the shell has handled it.
   ValueNotifier<PushTap?> get tapped;
 
+  /// True when the phone allows them and the user did not turn them off.
   Future<bool> isAllowed();
 
   /// Shows the system prompt. False when the user refused.
@@ -19,6 +20,9 @@ abstract interface class PushService {
 
   /// Lets the gateway reach this phone for [uid].
   Future<void> register(String uid);
+
+  /// Turns pushes and reminders off until [requestPermission] succeeds.
+  Future<void> disable(String uid);
 
   /// Stops pushes and reminders before another account can sign in.
   Future<void> unregister(String uid);

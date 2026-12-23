@@ -24,7 +24,6 @@ class NotificationBell extends StatelessWidget {
     builder: (context, _) {
       final unread = center.unread;
       return IconButton(
-        color: Colors.white,
         tooltip: unread == 0 ? 'Notifikasi' : 'Notifikasi, $unread baru',
         onPressed: onPressed,
         icon: Badge(
@@ -54,69 +53,74 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: center,
-    builder: (context, _) => ListView(
-      padding: pagePadding(context, const EdgeInsets.fromLTRB(24, 12, 24, 16)),
-      children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TextButton(
-            onPressed: center.loading ? null : center.refresh,
-            child: const Text('Segarkan'),
-          ),
-        ),
-        if (push case final push?) _PushPrompt(uid: uid, push: push),
-        if (center.loading)
-          const LinearProgressIndicator(semanticsLabel: 'Memuat notifikasi'),
-        if (center.incomplete)
-          Semantics(
-            liveRegion: true,
-            child: const Text(
-              'Sebagian notifikasi tidak dapat dimuat. Coba segarkan.',
+    builder: (context, _) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      bool isToday(AppNotification item) =>
+          !item.time.toLocal().isBefore(today);
+      return RefreshIndicator(
+        onRefresh: center.refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: pagePadding(context, const EdgeInsets.fromLTRB(0, 4, 0, 16)),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (push case final push?) _PushPrompt(uid: uid, push: push),
+                  if (center.loading)
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Memuat notifikasi',
+                    ),
+                  if (center.incomplete)
+                    NoticeBox(
+                      'Sebagian notifikasi tidak dapat dimuat.',
+                      icon: Icons.cloud_off_outlined,
+                      action: TextButton(
+                        onPressed: center.loading ? null : center.refresh,
+                        child: const Text('Coba lagi'),
+                      ),
+                    )
+                  else if (center.items.isEmpty && center.loaded)
+                    const EmptyState(
+                      icon: Icons.notifications_outlined,
+                      title: 'Belum ada notifikasi',
+                      text: 'Kabar laporan, undangan, dan jadwalmu muncul di sini.',
+                    ),
+                ],
+              ),
             ),
-          )
-        else if (center.items.isEmpty && center.loaded)
-          const _Empty(),
-        for (final item in center.items)
-          _NotificationTile(
-            item: item,
-            unread: center.isUnread(item),
-            onTap: () => onOpen(item.target),
-          ),
-      ],
-    ),
+            for (final (label, items) in [
+              ('Hari ini', center.items.where(isToday)),
+              ('Sebelumnya', center.items.where((item) => !isToday(item))),
+            ])
+              if (items.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionLabel(label),
+                ),
+                for (final item in items)
+                  _NotificationTile(
+                    item: item,
+                    unread: center.isUnread(item),
+                    onTap: () => onOpen(item.target),
+                  ),
+              ],
+          ],
+        ),
+      );
+    },
   );
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty();
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = ReresikPalette.of(context).mutedText;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 64),
-      child: Column(
-        children: [
-          Icon(Icons.notifications_none, size: 48, color: muted),
-          const SizedBox(height: 12),
-          const Text('Belum ada notifikasi.'),
-          Text(
-            'Kabar laporan, undangan, dan jadwalmu muncul di sini.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({
+  _NotificationTile({
     required this.item,
     required this.unread,
     required this.onTap,
-  });
+  }) : super(key: ValueKey('notification-${item.id}'));
 
   final AppNotification item;
   final bool unread;
@@ -125,26 +129,83 @@ class _NotificationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReresikPalette.of(context);
-    final text = unread ? palette.onSoftGreen : null;
-    return Card(
-      key: ValueKey('notification-${item.id}'),
-      color: unread ? palette.softGreen : null,
-      child: ListTile(
-        isThreeLine: true,
-        leading: Icon(item.icon, color: text ?? palette.mutedText),
-        title: Text(
-          item.title,
-          semanticsLabel: unread ? '${item.title}, belum dibaca' : null,
-          style: TextStyle(
-            color: text,
-            fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+    final (background, foreground) = switch (item.tone) {
+      NotificationTone.good => (palette.softGreen, palette.onSoftGreen),
+      NotificationTone.bad => (palette.softRed, palette.onSoftRed),
+      NotificationTone.soon => (palette.softYellow, palette.onSoftYellow),
+    };
+    return Material(
+      color: unread
+          ? palette.softGreen.withValues(alpha: .45)
+          : Colors.transparent,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: palette.cardBorder)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconTile(
+                  item.icon,
+                  background: background,
+                  foreground: foreground,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        semanticsLabel: unread
+                            ? '${item.title}, belum dibaca'
+                            : null,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: unread
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.body,
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 13.5,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatRelative(item.time, now: DateTime.now()),
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (unread)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.only(top: 6, left: 8),
+                    decoration: BoxDecoration(
+                      color: palette.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
-        subtitle: Text(
-          '${item.body}\n${formatDateTime(item.time.toLocal())}',
-          style: TextStyle(color: text ?? palette.mutedText),
-        ),
-        onTap: onTap,
       ),
     );
   }
@@ -201,30 +262,18 @@ class _PushPromptState extends State<_PushPrompt> {
   @override
   Widget build(BuildContext context) {
     if (!_show) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Dapatkan kabar di HP walau Reresik sedang ditutup.'),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: _busy ? null : _enable,
-              child: const Text('Nyalakan notifikasi'),
-            ),
-            if (_refused)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Semantics(
-                  liveRegion: true,
-                  child: const Text(
-                    'Belum diizinkan. Buka Setelan HP > Aplikasi > Reresik > Notifikasi.',
-                  ),
-                ),
-              ),
-          ],
+    return NoticeBox(
+      _refused
+          ? 'Belum diizinkan. Buka Setelan HP > Aplikasi > Reresik > Notifikasi.'
+          : 'Notifikasi push nonaktif. Kabar baru hanya tampil di sini.',
+      icon: Icons.notifications_off_outlined,
+      action: TextButton(
+        style: TextButton.styleFrom(
+          backgroundColor: ReresikPalette.of(context).softGreen,
+          foregroundColor: ReresikPalette.of(context).onSoftGreen,
         ),
+        onPressed: _busy ? null : _enable,
+        child: const Text('Aktifkan'),
       ),
     );
   }

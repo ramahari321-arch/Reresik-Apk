@@ -22,7 +22,7 @@ void main() {
     final bar = find.byKey(const ValueKey('reresik-navigation-bar'));
     const titles = ['Beranda', 'Peta', 'Lapor', 'Aksi Saya', 'Profil'];
 
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
 
     for (final index in [1, 2, 3, 4, 0]) {
       final title = titles[index];
@@ -33,21 +33,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(AppBar, title), findsOneWidget);
+      expect(
+        title == 'Beranda'
+            ? find.byKey(const ValueKey('page-home'))
+            : find.widgetWithText(AppBar, title),
+        findsOneWidget,
+      );
       if (title == 'Peta') {
         expect(find.text('Peta laporan saya'), findsOneWidget);
       }
     }
   });
 
-  testWidgets('Tombol Lapor dari Beranda memilih menu Lapor', (tester) async {
+  testWidgets('Tombol + dari Beranda membuka form Lapor', (tester) async {
     await _openApp(tester);
 
-    await tester.tap(find.text('Buat laporan'));
+    await tester.tap(find.byKey(const ValueKey('navigation-report-button')));
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
-    expect(find.text('Buat laporan'), findsNothing);
     expect(find.text('Buka kamera'), findsOneWidget);
   });
 
@@ -55,7 +59,13 @@ void main() {
     await _openApp(tester);
 
     expect(find.byIcon(Icons.home), findsOneWidget);
-    expect(find.byIcon(Icons.map_outlined), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('reresik-navigation-bar')),
+        matching: find.byIcon(Icons.map_outlined),
+      ),
+      findsOneWidget,
+    );
     final homeCenter = tester.getCenter(find.byIcon(Icons.home));
 
     await tester.tap(find.text('Peta'));

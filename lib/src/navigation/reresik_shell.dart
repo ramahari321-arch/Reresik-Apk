@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_summary.dart';
 import '../fundraising/fundraising_feed.dart';
 import '../fundraising/fundraising_listing.dart';
 import '../fundraising/simulated_disbursement.dart';
 import '../fundraising/simulated_donation.dart';
 import '../fundraising/simulated_donation_history.dart';
 import '../fundraising/my_simulated_donations.dart';
+import '../home/home_screen.dart';
 import '../notification/app_notification.dart';
 import '../notification/notification_center.dart';
 import '../notification/notifications_screen.dart';
@@ -30,7 +33,9 @@ import '../sharing/work_party_feed.dart';
 import '../sharing/work_party_listing.dart';
 import '../sharing/work_party_invitation.dart';
 import '../ui/components.dart';
+import '../ui/format.dart';
 import '../ui/theme.dart';
+import 'activity_view.dart';
 
 part 'navigation_bar.dart';
 
@@ -69,13 +74,13 @@ class ReresikShell extends StatefulWidget {
     this.notifications,
     this.push,
     this.intro,
-    this.onOpenAdmin,
-    this.onRetryAdmin,
+    this.summary,
+    this.userName,
     required this.listingId,
     required this.onSelectListing,
   });
 
-  final Widget profile;
+  final Widget Function(ValueListenable<AccountSummary?> summary) profile;
   final String uid;
   final ReportServices? reports;
   final WorkPartyListingRepository? listings;
@@ -87,8 +92,8 @@ class ReresikShell extends StatefulWidget {
   final NotificationFeed? notifications;
   final PushService? push;
   final IntroSetting? intro;
-  final VoidCallback? onOpenAdmin;
-  final VoidCallback? onRetryAdmin;
+  final AccountSummaryLoader? summary;
+  final String? userName;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -96,14 +101,18 @@ class ReresikShell extends StatefulWidget {
   State<ReresikShell> createState() => _ReresikShellState();
 }
 
+class _Refresh extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
 class _ReresikShellState extends State<ReresikShell> {
   final _guide = GlobalKey<FeatureGuideState>();
   _Section _section = _Section.home;
   String? _detailId;
   bool _mapVisited = false;
-  bool _showJoined = false;
-  bool _showInvitations = false;
-  bool _showDonations = false;
+  ActivityView _activity = ActivityView.reports;
+  final _activityRefresh = _Refresh();
+  late AccountSummaryNotifier _summary;
   bool _showNotifications = false;
   NotificationCenter? _notifications;
   AppLifecycleListener? _lifecycle;
@@ -114,7 +123,13 @@ class _ReresikShellState extends State<ReresikShell> {
   @override
   void initState() {
     super.initState();
+    _startSummary();
     _startNotifications();
+  }
+
+  void _startSummary() {
+    _summary = AccountSummaryNotifier(widget.uid, widget.summary);
+    unawaited(_summary.refresh());
   }
 
   void _startNotifications() {
@@ -160,11 +175,14 @@ class _ReresikShellState extends State<ReresikShell> {
       _openReport(id);
       return;
     }
+    _openActivities(
+      target.isJoined ? ActivityView.joined : ActivityView.invitations,
+    );
+  }
+
+  void _openActivities(ActivityView view) {
     _select(_Section.activities);
-    setState(() {
-      _showJoined = target.isJoined;
-      _showInvitations = !target.isJoined;
-    });
+    setState(() => _activity = view);
   }
 
   void _openNotifications() {
@@ -189,6 +207,13 @@ class _ReresikShellState extends State<ReresikShell> {
       _stopNotifications(oldWidget.push);
       _startNotifications();
     }
+    if (oldWidget.uid != widget.uid || oldWidget.summary != widget.summary) {
+      _summary.dispose();
+      _startSummary();
+    } else if (oldWidget.listingId != null && widget.listingId == null) {
+      _summary.markStale(); // The user may have joined there.
+      unawaited(_summary.refresh());
+    }
     if (oldWidget.uid != widget.uid || oldWidget.listings != widget.listings) {
       _disposeSharing();
     }
@@ -197,15 +222,15 @@ class _ReresikShellState extends State<ReresikShell> {
     }
     if (oldWidget.uid != widget.uid) {
       _detailId = null;
-      _showJoined = false;
-      _showInvitations = false;
-      _showDonations = false;
+      _activity = ActivityView.reports;
       _fundraisingListingId = null;
     }
   }
 
   @override
   void dispose() {
+    _summary.dispose();
+    _activityRefresh.dispose();
     _stopNotifications(widget.push);
     _disposeSharing();
     _disposeCleanupAttempts();
@@ -229,20 +254,26 @@ class _ReresikShellState extends State<ReresikShell> {
   void _select(_Section section) {
     if (section == _section &&
         _detailId == null &&
-        !_showInvitations &&
-        !_showDonations &&
+        _activity == ActivityView.reports &&
         !_showNotifications &&
         _fundraisingListingId == null) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     _leaveNotifications();
+    if (_section == _Section.report ||
+        _section == _Section.activities ||
+        _detailId != null ||
+        _fundraisingListingId != null) {
+      _summary.markStale(); // Those pages can change the totals.
+    }
+    if (section != _Section.map && section != _Section.report) {
+      unawaited(_summary.refresh());
+    }
     setState(() {
       _section = section;
       _detailId = null;
-      _showJoined = false;
-      _showInvitations = false;
-      _showDonations = false;
+      _activity = ActivityView.reports;
       _fundraisingListingId = null;
       if (section == _Section.map) _mapVisited = true;
     });
@@ -254,9 +285,7 @@ class _ReresikShellState extends State<ReresikShell> {
     setState(() {
       _section = from;
       _detailId = id;
-      _showJoined = false;
-      _showInvitations = false;
-      _showDonations = false;
+      _activity = ActivityView.reports;
       _fundraisingListingId = null;
     });
   }
@@ -266,13 +295,9 @@ class _ReresikShellState extends State<ReresikShell> {
     setState(() {
       _section = _Section.home;
       _detailId = null;
+      _activity = ActivityView.reports;
       _fundraisingListingId = id;
     });
-  }
-
-  void _openFundraisingFromDonations(String id) {
-    setState(() => _showDonations = false);
-    _openFundraising(id);
   }
 
   @override
@@ -317,28 +342,13 @@ class _ReresikShellState extends State<ReresikShell> {
                 _Section.map => 'peta',
                 _Section.report => 'lapor',
                 _Section.activities =>
-                  _showJoined || _showInvitations || _showDonations
-                      ? null
-                      : 'aksi',
+                  _activity == ActivityView.reports ? 'aksi' : null,
                 _Section.profile => 'profil',
               },
         child: Scaffold(
           extendBody: true,
           appBar: AppBar(
-            flexibleSpace: const HeaderBackground(),
             actions: [
-              if (widget.onRetryAdmin != null)
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
-                  onPressed: widget.onRetryAdmin,
-                  child: const Text('Coba cek akses admin'),
-                ),
-              if (widget.onOpenAdmin != null)
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
-                  onPressed: widget.onOpenAdmin,
-                  child: const Text('Admin'),
-                ),
               if (notifications != null &&
                   showingHome &&
                   !showingDetail &&
@@ -350,6 +360,27 @@ class _ReresikShellState extends State<ReresikShell> {
                     onPressed: _openNotifications,
                   ),
                 ),
+              if (showingNotifications && notifications != null)
+                ListenableBuilder(
+                  listenable: notifications,
+                  builder: (context, _) => TextButton(
+                    onPressed: notifications.unread == 0
+                        ? null
+                        : notifications.markAllSeen,
+                    child: const Text('Tandai dibaca'),
+                  ),
+                ),
+              if (_section == _Section.activities && !showingDetail)
+                IconButton(
+                  tooltip: 'Segarkan',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {
+                    _activityRefresh.fire();
+                    _summary.markStale();
+                    unawaited(_summary.refresh());
+                  },
+                ),
+              const SizedBox(width: 8),
             ],
             title: showingDetail
                 ? const HeaderTitle('Detail laporan')
@@ -357,9 +388,23 @@ class _ReresikShellState extends State<ReresikShell> {
                 ? const HeaderTitle('Aksi terbuka')
                 : showingFundraising
                 ? const HeaderTitle('Galang dana terbuka')
-                : showingNotifications
-                ? const HeaderTitle('Notifikasi')
-                : HeaderTitle(_section.title, subtitle: _section.subtitle),
+                : showingNotifications && notifications != null
+                ? ListenableBuilder(
+                    listenable: notifications,
+                    builder: (context, _) => HeaderTitle(
+                      'Notifikasi',
+                      subtitle: notifications.unread == 0
+                          ? 'Semua sudah dibaca'
+                          : '${notifications.unread} belum dibaca',
+                    ),
+                  )
+                : showingHome
+                ? _Greeting(widget.userName, key: const ValueKey('page-home'))
+                : HeaderTitle(
+                    _section.title,
+                    subtitle: _section.subtitle,
+                    large: _section != _Section.report,
+                  ),
             leading: showingNotifications
                 ? IconButton(
                     icon: const BackButtonIcon(),
@@ -457,55 +502,7 @@ class _ReresikShellState extends State<ReresikShell> {
               ),
       );
     }
-    if (_section == _Section.activities) {
-      if (_showDonations && widget.donationHistory != null) {
-        return MySimulatedDonations(
-          key: ValueKey((widget.uid, widget.donationHistory)),
-          uid: widget.uid,
-          repository: widget.donationHistory!,
-          onBack: () => setState(() => _showDonations = false),
-          onOpen: _openFundraisingFromDonations,
-        );
-      }
-      final invitations = listings is WorkPartyInvitationRepository
-          ? listings as WorkPartyInvitationRepository
-          : null;
-      final enrollments = widget.enrollments;
-      if (_showInvitations && invitations != null) {
-        return MyWorkPartyInvitations(
-          key: ValueKey((widget.uid, invitations, enrollments)),
-          uid: widget.uid,
-          repository: invitations,
-          enrollments: enrollments,
-          privateEnrollments:
-              enrollments is WorkPartyPrivateEnrollmentRepository
-              ? enrollments as WorkPartyPrivateEnrollmentRepository
-              : null,
-          onOpenReports: () => setState(() => _showInvitations = false),
-        );
-      }
-      if (_showJoined) {
-        return MyJoinedWorkParties(
-          key: ValueKey((widget.uid, widget.enrollments)),
-          uid: widget.uid,
-          repository: widget.enrollments,
-          onOpenReports: () => setState(() => _showJoined = false),
-        );
-      }
-      return MyReportsScreen(
-        key: ValueKey((widget.uid, repository)),
-        uid: widget.uid,
-        repository: repository,
-        onOpenReport: _openReport,
-        onOpenJoined: () => setState(() => _showJoined = true),
-        onOpenInvitations: invitations == null
-            ? null
-            : () => setState(() => _showInvitations = true),
-        onOpenDonations: widget.donationHistory == null
-            ? null
-            : () => setState(() => _showDonations = true),
-      );
-    }
+    if (_section == _Section.activities) return _buildActivities();
     if (widget.listingId case final listingId? when _section == _Section.home) {
       return WorkPartyListingDetail(
         key: ValueKey((widget.uid, listings, widget.enrollments, listingId)),
@@ -534,42 +531,131 @@ class _ReresikShellState extends State<ReresikShell> {
         onOpen: _openTarget,
       );
     }
-    return ListView(
-      padding: pagePadding(context),
-      children: switch (_section) {
-        _Section.home => [
-          Text('Reresik', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          const Text('Bersih bersama, mulai dari kita.'),
-          const SizedBox(height: 24),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.icon(
-              onPressed: () => _select(_Section.report),
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: const Text('Buat laporan'),
-            ),
-          ),
-          if (listings != null) ...[
-            const SizedBox(height: 24),
-            WorkPartyFeed(
-              key: ValueKey((widget.uid, listings)),
-              repository: listings,
-              onOpen: widget.onSelectListing,
-            ),
-          ],
-          if (widget.fundraisingListings case final fundraising?) ...[
-            const SizedBox(height: 24),
-            FundraisingFeed(
-              key: ValueKey((widget.uid, fundraising)),
-              repository: fundraising,
-              onOpen: _openFundraising,
-            ),
-          ],
-        ],
-        _Section.map || _Section.report || _Section.activities => [],
-        _Section.profile => [widget.profile],
-      },
+    if (_section == _Section.profile) return widget.profile(_summary);
+    if (_section != _Section.home) return const SizedBox.shrink();
+    return HomeScreen(
+      key: ValueKey((widget.uid, listings, widget.fundraisingListings)),
+      listings: listings,
+      enrollments: widget.enrollments,
+      campaigns: widget.fundraisingListings,
+      summary: _summary,
+      onOpenListing: widget.onSelectListing,
+      onOpenCampaign: _openFundraising,
+      onOpenActivities: _openActivities,
+      onOpenMap: () => _select(_Section.map),
     );
   }
+
+  Widget _buildActivities() {
+    final repository = widget.reports?.repository;
+    final listings = widget.listings;
+    final enrollments = widget.enrollments;
+    final invitations = listings is WorkPartyInvitationRepository
+        ? listings as WorkPartyInvitationRepository
+        : null;
+    final donations = widget.donationHistory;
+    final views = [
+      ActivityView.reports,
+      ActivityView.joined,
+      if (donations != null) ActivityView.donations,
+      if (invitations != null) ActivityView.invitations,
+    ];
+    final view = views.contains(_activity) ? _activity : ActivityView.reports;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GuideTarget(
+          'aksi-tabs',
+          child: ValueListenableBuilder(
+            valueListenable: _summary,
+            builder: (context, summary, _) => ActivityTabs(
+              views: views,
+              selected: view,
+              badges: {
+                for (final (view, tally) in [
+                  (ActivityView.reports, summary?.reports),
+                  (ActivityView.joined, summary?.joined),
+                  (ActivityView.invitations, summary?.invitations),
+                ])
+                  if (tally != null && tally.value > 0)
+                    view: '${tally.value}${tally.more ? '+' : ''}',
+              },
+              onSelected: (view) => setState(() => _activity = view),
+            ),
+          ),
+        ),
+        Expanded(
+          child: switch (view) {
+            ActivityView.reports => MyReportsScreen(
+              key: ValueKey((widget.uid, repository)),
+              uid: widget.uid,
+              repository: repository,
+              onOpenReport: _openReport,
+              refresh: _activityRefresh,
+            ),
+            ActivityView.joined => MyJoinedWorkParties(
+              key: ValueKey((widget.uid, enrollments)),
+              uid: widget.uid,
+              repository: enrollments,
+              refresh: _activityRefresh,
+            ),
+            ActivityView.donations => MySimulatedDonations(
+              key: ValueKey((widget.uid, donations)),
+              uid: widget.uid,
+              repository: donations!,
+              onOpen: _openFundraising,
+              refresh: _activityRefresh,
+            ),
+            ActivityView.invitations => MyWorkPartyInvitations(
+              key: ValueKey((widget.uid, invitations, enrollments)),
+              uid: widget.uid,
+              repository: invitations!,
+              enrollments: enrollments,
+              privateEnrollments:
+                  enrollments is WorkPartyPrivateEnrollmentRepository
+                  ? enrollments as WorkPartyPrivateEnrollmentRepository
+                  : null,
+              refresh: _activityRefresh,
+            ),
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _Greeting extends StatelessWidget {
+  const _Greeting(this.name, {super.key});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${greetingFor(DateTime.now())},',
+          style: TextStyle(
+            color: ReresikPalette.of(context).mutedText,
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        Text(
+          name ?? 'Warga Reresik',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 26,
+            height: 1.2,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -.6,
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/main.dart';
+import 'package:reresik/src/home/home_screen.dart';
+import 'package:reresik/src/report/my_reports_screen.dart';
 import 'package:reresik/src/auth/auth_service.dart';
 import 'package:reresik/src/report/report.dart';
 import 'package:reresik/src/report/work_party_action.dart';
@@ -269,8 +271,9 @@ void main() {
       await tester.pumpWidget(MyApp(auth: auth));
       await tester.pumpAndSettle();
       await _tap(tester, find.text('Aksi Saya'));
-      expect(find.text('Laporan Saya'), findsOneWidget);
-      expect(find.text('Aksi Diikuti'), findsOneWidget);
+      expect(find.byType(MyReportsScreen), findsOneWidget);
+      expect(find.text('Laporan'), findsOneWidget);
+      expect(find.text('Diikuti'), findsOneWidget);
     },
   );
 
@@ -576,13 +579,13 @@ void main() {
       await _tap(tester, find.text('Aksi Saya'));
       expect(enrollments.pages, isEmpty);
       expect(reports.listCalls, [(uid: _viewer.uid, after: null)]);
-      await _tap(tester, find.text('Aksi Diikuti'));
+      await _tap(tester, find.text('Diikuti'));
       await _tap(tester, find.text('Muat lebih banyak'));
       expect(enrollments.pages, [(_viewer.uid, null), (_viewer.uid, cursor)]);
       expect(enrollments.points, isEmpty);
       await _tap(tester, find.text(_listing.area.label));
       expect(find.text('Titik temu: Titik temu privat'), findsOneWidget);
-      await _tap(tester, find.text('Kembali ke Aksi Diikuti'));
+      await _tap(tester, find.text('Kembali ke daftar aksi'));
       enrollments.onPoint = () => point.future;
       await tester.tap(find.text(_listing.area.label));
       await tester.pump();
@@ -594,8 +597,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Titik temu akun lama'), findsNothing);
       await _tap(tester, find.text('Aksi Saya'));
-      await _tap(tester, find.text('Aksi Diikuti'));
-      expect(find.text('Belum ada aksi yang diikuti.'), findsOneWidget);
+      await _tap(tester, find.text('Diikuti'));
+      expect(find.text('Belum ikut aksi'), findsOneWidget);
       expect(enrollments.pages.last, (_owner.uid, null));
       expect(listings.reads, isEmpty);
       expect(reports.detailCalls, isEmpty);
@@ -788,7 +791,8 @@ void main() {
       expect(find.textContaining(privateText), findsNothing);
     }
     await _tap(tester, find.byTooltip('Tutup aksi terbuka'));
-    expect(find.text('Kerja bakti terbuka'), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
+    expect(find.text('Kabupaten Sleman'), findsOneWidget);
   });
 
   testWidgets('Changing listing ID ignores the old in-flight read', (
@@ -826,7 +830,11 @@ void main() {
             home: Scaffold(
               body: detail
                   ? WorkPartyListingDetail(repository: listings, id: _id)
-                  : WorkPartyFeed(repository: listings, onOpen: (_) {}),
+                  : HomeScreen(
+                      listings: listings,
+                      onOpenListing: (_) {},
+                      onOpenCampaign: (_) {},
+                    ),
             ),
           ),
         );
@@ -835,18 +843,28 @@ void main() {
         listings.onGet = (_) => pending.future;
         listings.onList = () async => [await pending.future];
 
-        final button = find.widgetWithText(OutlinedButton, 'Segarkan aksi');
-        final refresh = tester.widget<OutlinedButton>(button).onPressed!;
+        VoidCallback? onPressed() => detail
+            ? tester
+                  .widget<OutlinedButton>(
+                    find.widgetWithText(OutlinedButton, 'Segarkan aksi'),
+                  )
+                  .onPressed
+            : tester
+                  .widget<IconButton>(
+                    find.widgetWithIcon(IconButton, Icons.refresh),
+                  )
+                  .onPressed;
+        final refresh = onPressed()!;
         refresh();
         refresh();
         expect(detail ? listings.reads.length : listings.feedReads, 2);
         await tester.pump();
-        expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+        expect(onPressed(), isNull);
 
         pending.complete(_listing);
         await tester.pumpAndSettle();
         expect(find.text('Kabupaten Sleman'), findsOneWidget);
-        expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+        expect(onPressed(), isNotNull);
         await tester.pumpWidget(const SizedBox());
         refresh();
         expect(detail ? listings.reads.length : listings.feedReads, 2);

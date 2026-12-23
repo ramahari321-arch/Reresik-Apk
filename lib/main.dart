@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'src/account/account_summary.dart';
 import 'src/auth/auth_bootstrap.dart';
 import 'src/auth/auth_gate.dart';
 import 'src/auth/auth_service.dart';
@@ -12,9 +13,9 @@ import 'src/notification/push_service.dart';
 import 'src/onboarding/intro_setting.dart';
 import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
+import 'src/sharing/work_party_invitation.dart';
 import 'src/sharing/work_party_link.dart';
 import 'src/sharing/work_party_listing.dart';
-import 'src/ui/components.dart';
 import 'src/ui/theme.dart';
 import 'src/ui/theme_mode_setting.dart';
 
@@ -25,6 +26,7 @@ Future<void> main() async {
   final intro = await IntroSetting.load();
   try {
     final services = await initializeFirebase();
+    final listings = services.listings;
     runApp(
       MyApp(
         themeMode: themeMode,
@@ -39,6 +41,14 @@ Future<void> main() async {
         disbursements: services.disbursements,
         notifications: services.notifications,
         push: services.push,
+        summary: AccountSummaryLoader(
+          reports: services.reports?.repository,
+          enrollments: services.enrollments,
+          invitations: listings is WorkPartyInvitationRepository
+              ? listings as WorkPartyInvitationRepository
+              : null,
+          donations: services.donationHistory,
+        ),
         initialListingId: uri == null ? null : workPartyListingIdFromUri(uri),
       ),
     );
@@ -69,6 +79,7 @@ class MyApp extends StatefulWidget {
     this.disbursements,
     this.notifications,
     this.push,
+    this.summary,
     this.initialListingId,
     this.setupMessage,
   });
@@ -88,6 +99,9 @@ class MyApp extends StatefulWidget {
   final SimulatedDisbursementRepository? disbursements;
   final NotificationFeed? notifications;
   final PushService? push;
+
+  /// Null hides the totals on Beranda, Aksi Saya and Profil.
+  final AccountSummaryLoader? summary;
   final String? initialListingId;
   final String? setupMessage;
 
@@ -156,14 +170,12 @@ class _MyAppState extends State<MyApp> {
               disbursements: widget.disbursements,
               notifications: widget.notifications,
               push: widget.push,
+              summary: widget.summary,
               listingId: _listingId,
               onSelectListing: _selectListing,
             )
           : Scaffold(
-              appBar: AppBar(
-                flexibleSpace: const HeaderBackground(),
-                title: const Text('Reresik'),
-              ),
+              appBar: AppBar(title: const Text('Reresik')),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),

@@ -3,20 +3,23 @@ import 'package:material_ui/material_ui.dart';
 import 'simulated_donation_history.dart';
 import '../ui/format.dart';
 import '../ui/components.dart';
+import '../ui/theme.dart';
 
 class MySimulatedDonations extends StatefulWidget {
   const MySimulatedDonations({
     super.key,
     required this.uid,
     required this.repository,
-    required this.onBack,
     required this.onOpen,
+    this.refresh,
   });
 
   final String uid;
   final SimulatedDonationHistoryRepository repository;
-  final VoidCallback onBack;
   final ValueChanged<String> onOpen;
+
+  /// Reloads from the first page, like pulling the list down.
+  final Listenable? refresh;
 
   @override
   State<MySimulatedDonations> createState() => _MySimulatedDonationsState();
@@ -31,7 +34,23 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_load);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(MySimulatedDonations oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refresh != widget.refresh) {
+      oldWidget.refresh?.removeListener(_load);
+      widget.refresh?.addListener(_load);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refresh?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load({SimulatedDonationHistoryCursor? after}) async {
@@ -55,38 +74,135 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: pagePadding(context),
-    children: [
-      Text('Donasi Saya', style: Theme.of(context).textTheme.titleLarge),
-      const Text(
-        'Simulasi saja; tidak ada uang berpindah. Riwayat menampilkan catatan baru sejak fitur ini tersedia. Catatan lama tetap dapat dilihat pada detail kampanye.',
-      ),
-      TextButton(
-        onPressed: widget.onBack,
-        child: const Text('Kembali ke laporan saya'),
-      ),
-      OutlinedButton(
-        onPressed: _loading ? null : () => _load(),
-        child: const Text('Segarkan riwayat'),
-      ),
-      if (_loading) const LinearProgressIndicator(),
-      if (_failed) const Text('Riwayat belum dapat dimuat.'),
-      if (!_loading && !_failed && _items.isEmpty)
-        const Text('Belum ada catatan simulasi baru.'),
-      for (final item in _items)
-        CardTile(
-          icon: Icons.savings_outlined,
-          title: 'Simulasi ${formatRupiah(item.amountRupiah)}',
-          subtitle:
-              'Kampanye ${item.listingId} · ${formatDateTime(item.createdAt.toLocal())}',
-          onTap: () => widget.onOpen(item.listingId),
+  Widget build(BuildContext context) {
+    final next = _next;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loading)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Memuat riwayat donasi',
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: pagePadding(
+                context,
+                const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              ),
+              children: [
+                if (_items.isNotEmpty) _total(context),
+                const NoticeBox(
+                  'Simulasi saja; tidak ada uang berpindah. Catatan sebelum '
+                  'fitur riwayat ini ada tetap terlihat di detail kampanye.',
+                  icon: Icons.info_outline,
+                ),
+                if (_failed)
+                  const NoticeBox(
+                    'Riwayat belum dapat dimuat.',
+                    icon: Icons.cloud_off_outlined,
+                  ),
+                if (!_loading && !_failed && _items.isEmpty)
+                  const EmptyState(
+                    icon: Icons.savings_outlined,
+                    title: 'Belum ada donasi',
+                    text: 'Donasi simulasi yang kamu catat muncul di sini.',
+                  ),
+                if (_items.isNotEmpty) ...[
+                  const SectionLabel('Riwayat'),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final (index, item) in _items.indexed) ...[
+                          if (index > 0)
+                            Divider(
+                              height: 1,
+                              color: ReresikPalette.of(context).cardBorder,
+                            ),
+                          ListTile(
+                            leading: const IconTile(Icons.savings_outlined),
+                            title: const Text(
+                              'Donasi simulasi',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Text(
+                              formatDateTime(item.createdAt.toLocal()),
+                              style: TextStyle(
+                                color: ReresikPalette.of(context).mutedText,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            trailing: Text(
+                              formatRupiah(item.amountRupiah),
+                              style: TextStyle(
+                                color: ReresikPalette.of(context).primary,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onTap: () => widget.onOpen(item.listingId),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (next != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton(
+                      onPressed: _loading ? null : () => _load(after: next),
+                      child: const Text('Muat riwayat berikutnya'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
-      if (_next != null && !_loading)
-        OutlinedButton(
-          onPressed: () => _load(after: _next),
-          child: const Text('Muat riwayat berikutnya'),
+      ],
+    );
+  }
+
+  Widget _total(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final muted = TextStyle(color: palette.mutedText, fontSize: 12.5);
+    final total = _items.fold(0, (sum, item) => sum + item.amountRupiah);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            const IconTile(Icons.savings_outlined, size: 44),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _next == null
+                        ? 'Total donasi simulasi'
+                        : 'Total dari yang sudah dimuat',
+                    style: muted,
+                  ),
+                  Text(
+                    formatRupiah(total),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text('${_items.length} catatan', style: muted),
+          ],
         ),
-    ],
-  );
+      ),
+    );
+  }
 }

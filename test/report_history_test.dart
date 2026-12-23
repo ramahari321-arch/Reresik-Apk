@@ -56,16 +56,16 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('Laporan Saya has manual refresh and an empty state', (
+  testWidgets('Report list has manual refresh and an empty state', (
     tester,
   ) async {
     await _open(tester, FakeReportRepository());
 
-    expect(find.text('Laporan Saya'), findsOneWidget);
-    expect(find.text('Belum ada laporan.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('my-reports-list')), findsOneWidget);
+    expect(find.text('Belum ada laporan'), findsOneWidget);
     expect(find.text('Muat lebih banyak'), findsNothing);
-    await _tap(tester, find.text('Segarkan'));
-    expect(find.text('Belum ada laporan.'), findsOneWidget);
+    await _tap(tester, find.byTooltip('Segarkan'));
+    expect(find.text('Belum ada laporan'), findsOneWidget);
   });
 
   testWidgets('History pages use a cursor and refresh starts over', (
@@ -84,10 +84,12 @@ void main() {
 
     expect(find.text('Kategori 21'), findsOneWidget);
     expect(repository.listCalls, [(uid: 'member', after: null)]);
-    final list = find.descendant(
-      of: find.byKey(const ValueKey('my-reports-list')),
-      matching: find.byType(Scrollable),
-    );
+    final list = find
+        .descendant(
+          of: find.byKey(const ValueKey('my-reports-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     final loadMore = find.widgetWithText(OutlinedButton, 'Muat lebih banyak');
     await tester.scrollUntilVisible(loadMore, 450, scrollable: list);
     // Clear of the floating navigation bar.
@@ -112,7 +114,7 @@ void main() {
     expect(repository.photoCalls, isEmpty);
 
     repository.onList = (_, _) async => ReportPage([_report(22)]);
-    await _tap(tester, find.text('Segarkan'));
+    await _tap(tester, find.byTooltip('Segarkan'));
     expect(repository.listCalls.last, (uid: 'member', after: null));
     expect(find.text('Kategori 22'), findsOneWidget);
     expect(find.text('Kategori 1'), findsNothing);
@@ -148,7 +150,7 @@ void main() {
     );
 
     await _tap(tester, find.byTooltip('Kembali ke daftar laporan'));
-    expect(find.text('Laporan Saya'), findsOneWidget);
+    expect(find.byKey(const ValueKey('my-reports-list')), findsOneWidget);
     expect(repository.listCalls, hasLength(2));
   });
 
@@ -177,16 +179,16 @@ void main() {
         await _tap(tester, _tab('Profil'));
         await _tap(tester, find.text('Keluar'));
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
-        expect(find.text('Laporan Saya'), findsNothing);
+        expect(find.byKey(const ValueKey('my-reports-list')), findsNothing);
       }
 
       auth.setUser(_other);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
       await _tap(tester, _tab('Aksi Saya'));
       pending.complete(await FakeReportCameraSession().takePhoto());
       await tester.pumpAndSettle();
-      expect(find.text('Belum ada laporan.'), findsOneWidget);
+      expect(find.text('Belum ada laporan'), findsOneWidget);
       expect(find.text('Deskripsi: Deskripsi akun member'), findsNothing);
       expect(find.bySemanticsLabel('Foto sampah'), findsNothing);
       expect(repository.listCalls.last, (uid: 'other', after: null));

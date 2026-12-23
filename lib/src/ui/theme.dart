@@ -15,8 +15,6 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
     required this.text,
     required this.mutedText,
     required this.shadow,
-    required this.headerStart,
-    required this.headerEnd,
     required this.softGreen,
     required this.onSoftGreen,
     required this.softYellow,
@@ -39,8 +37,6 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
     text: Color(0xFF18241F),
     mutedText: Color(0xFF5F6B65),
     shadow: Color(0x331C2B27),
-    headerStart: Color(0xFF1C2B2B),
-    headerEnd: Color(0xFF217006),
     softGreen: Color(0xFFE8F5D8),
     onSoftGreen: Color(0xFF1F6E08),
     softYellow: Color(0xFFFDF0CF),
@@ -61,8 +57,6 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
     text: Color(0xFFE6EFE9),
     mutedText: Color(0xFFA7B4AE),
     shadow: Color(0x66000000),
-    headerStart: Color(0xFF002A00),
-    headerEnd: Color(0xFF1C2B28),
     softGreen: Color(0xFF2A3F22),
     onSoftGreen: Color(0xFF9CCC6A),
     softYellow: Color(0xFF3F3214),
@@ -86,14 +80,28 @@ class ReresikPalette extends ThemeExtension<ReresikPalette> {
   final Color text;
   final Color mutedText;
   final Color shadow;
-  final Color headerStart;
-  final Color headerEnd;
   final Color softGreen;
   final Color onSoftGreen;
   final Color softYellow;
   final Color onSoftYellow;
   final Color softRed;
   final Color onSoftRed;
+
+  /// Dot beside a report status. The text beside it carries the meaning.
+  Color statusDot(String status) {
+    final dark = identical(this, ReresikPalette.dark);
+    return switch (status) {
+      'Dilaporkan' => dark ? const Color(0xFF8FA8C0) : const Color(0xFF5F7C99),
+      'Aksi Berjalan' =>
+        dark ? const Color(0xFFCFAE6A) : const Color(0xFFB08A3E),
+      'Menunggu Verifikasi' =>
+        dark ? const Color(0xFFAA9CC6) : const Color(0xFF8A7AA8),
+      'Bukti Ditolak' =>
+        dark ? const Color(0xFFD98A80) : const Color(0xFFB4554B),
+      'Selesai' => dark ? const Color(0xFF8CC061) : leaf,
+      _ => mutedText,
+    };
+  }
 
   @override
   ReresikPalette copyWith() => this;
@@ -172,20 +180,22 @@ ThemeData reresikTheme(Brightness brightness) {
       ),
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
-    appBarTheme: const AppBarTheme(
-      // HeaderBackground paints the gradient behind the transparent bar.
-      backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+    appBarTheme: AppBarTheme(
+      backgroundColor: palette.background,
+      foregroundColor: palette.text,
+      systemOverlayStyle: brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 72,
+      titleSpacing: 20,
+      toolbarHeight: 76,
       titleTextStyle: TextStyle(
         fontFamily: 'Inter',
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: FontWeight.w600,
-        color: Colors.white,
+        color: palette.text,
       ),
     ),
     cardTheme: CardThemeData(

@@ -90,8 +90,6 @@ void main() {
         (p.primary, p.background),
         (p.primary, p.card),
         (p.onPrimary, p.primary),
-        (Colors.white, p.headerStart),
-        (Colors.white, p.headerEnd),
         (p.onSoftGreen, p.softGreen),
         (p.onSoftYellow, p.softYellow),
         (p.onSoftRed, p.softRed),

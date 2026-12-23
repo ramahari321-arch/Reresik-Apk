@@ -19,12 +19,22 @@ const Map<String, List<GuideStep>> featureGuides = {
           'undangan, dan jadwal kerja bakti.',
     ),
     (
+      target: 'search',
+      title: 'Cari aksi',
+      body: 'Ketik wilayah, tanggal, atau target dana untuk menemukan aksi.',
+    ),
+    (
+      target: 'filters',
+      title: 'Saring sesuai minat',
+      body: 'Tampilkan hanya kerja bakti, hanya galang dana, atau semuanya.',
+    ),
+    (
       target: 'event-card',
       title: 'Kartu kerja bakti',
       body: 'Ketuk kartu untuk melihat jadwal, kuota relawan, dan bergabung.',
     ),
     (
-      target: 'nav-peta',
+      target: 'map-btn',
       title: 'Lihat di peta',
       body: 'Buka peta untuk melihat sebaran titik laporanmu.',
     ),
@@ -79,6 +89,16 @@ const Map<String, List<GuideStep>> featureGuides = {
       body: 'Laporan, aksi yang kamu ikuti, donasi, dan undangan ada di sini.',
     ),
     (
+      target: 'aksi-search',
+      title: 'Cari laporan',
+      body: 'Temukan laporan lewat kategori atau deskripsi.',
+    ),
+    (
+      target: 'aksi-filter',
+      title: 'Saring status',
+      body: 'Fokus ke laporan yang butuh tindakan, misalnya Bukti Ditolak.',
+    ),
+    (
       target: 'aksi-row',
       title: 'Buka laporan',
       body: 'Ketuk laporan untuk melihat progres dan langkah berikutnya.',
@@ -106,6 +126,11 @@ const Map<String, List<GuideStep>> featureGuides = {
       target: 'profil-tema',
       title: 'Tampilan',
       body: 'Pilih terang, gelap, atau ikuti pengaturan HP.',
+    ),
+    (
+      target: 'profil-notif',
+      title: 'Notifikasi push',
+      body: 'Nyalakan agar tidak ketinggalan kabar laporan dan undangan.',
     ),
     (
       target: 'profil-panduan',

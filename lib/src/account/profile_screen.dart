@@ -1,0 +1,383 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../auth/auth_service.dart';
+import '../notification/push_service.dart';
+import '../onboarding/feature_guide.dart';
+import '../onboarding/intro_setting.dart';
+import '../onboarding/onboarding_screen.dart';
+import '../ui/components.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
+import '../ui/theme_mode_setting.dart';
+import 'account_summary.dart';
+
+/// Account card, preferences and sign-out.
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({
+    super.key,
+    required this.user,
+    required this.auth,
+    required this.summary,
+    this.themeMode,
+    this.intro,
+    this.push,
+    this.onOpenAdmin,
+    this.onRetryAdmin,
+  });
+
+  final ReresikUser user;
+  final AuthService auth;
+  final ValueListenable<AccountSummary?> summary;
+  final ThemeModeSetting? themeMode;
+  final IntroSetting? intro;
+  final PushService? push;
+  final VoidCallback? onOpenAdmin;
+  final VoidCallback? onRetryAdmin;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _busy = false;
+
+  Future<void> _copyAccountCode() async {
+    var message = 'Kode akun disalin.';
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.user.uid));
+    } catch (_) {
+      message = 'Kode akun tidak dapat disalin.';
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _replayIntroduction() async {
+    final navigator = Navigator.of(context);
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => OnboardingScreen(
+          uid: widget.user.uid,
+          onDone: navigator.pop,
+          doneLabel: 'Selesai',
+        ),
+      ),
+    );
+    await widget.intro?.resetGuides();
+  }
+
+  Future<void> _signOut() async {
+    setState(() => _busy = true);
+    try {
+      // While still signed in: the rules only let the owner remove a device.
+      await widget.push?.unregister(widget.user.uid);
+      await widget.auth.signOut();
+    } catch (_) {
+      unawaited(widget.push?.register(widget.user.uid));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Gagal keluar. Coba lagi.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final uid = widget.user.uid;
+    return ListView(
+      padding: pagePadding(context, const EdgeInsets.fromLTRB(20, 4, 20, 24)),
+      children: [
+        _AccountCard(user: widget.user, summary: widget.summary),
+        if (widget.themeMode case final setting?) ...[
+          const SizedBox(height: 12),
+          GuideTarget('profil-tema', child: ThemeModePicker(setting: setting)),
+          const SizedBox(height: 12),
+        ],
+        const SectionLabel('Akun'),
+        Card(
+          child: Column(
+            children: [
+              if (widget.push case final push?) ...[
+                GuideTarget(
+                  'profil-notif',
+                  child: _PushSwitch(uid: uid, push: push),
+                ),
+                Divider(height: 1, color: palette.cardBorder),
+              ],
+              SettingRow(
+                icon: Icons.copy_outlined,
+                title: 'Salin kode akun',
+                value: uid.length > 10 ? '${uid.substring(0, 8)}…' : uid,
+                onTap: _busy ? null : _copyAccountCode,
+              ),
+              Divider(height: 1, color: palette.cardBorder),
+              GuideTarget(
+                'profil-panduan',
+                child: SettingRow(
+                  icon: Icons.explore_outlined,
+                  title: 'Lihat ulang panduan',
+                  onTap: _busy ? null : _replayIntroduction,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.onOpenAdmin != null || widget.onRetryAdmin != null) ...[
+          const SectionLabel('Pengelola'),
+          Card(
+            child: Column(
+              children: [
+                if (widget.onOpenAdmin case final open?)
+                  SettingRow(
+                    icon: Icons.verified_user_outlined,
+                    title: 'Admin',
+                    subtitle: 'Periksa bukti dan catat pencairan',
+                    onTap: open,
+                  ),
+                if (widget.onRetryAdmin case final retry?)
+                  SettingRow(
+                    icon: Icons.refresh,
+                    title: 'Coba cek akses admin',
+                    onTap: retry,
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Card(
+          child: SettingRow(
+            icon: Icons.logout,
+            title: 'Keluar',
+            danger: true,
+            onTap: _busy ? null : _signOut,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Reresik · Bersih bersama, mulai dari kita.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: palette.mutedText, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.user, required this.summary});
+
+  final ReresikUser user;
+  final ValueListenable<AccountSummary?> summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final name = user.name;
+    final source = (name ?? user.email).trim();
+    final initials = source
+        .split(RegExp(r'\s+'))
+        .take(name == null ? 1 : 2)
+        .map((word) => word.characters.take(1).toString().toUpperCase())
+        .join();
+    return Card(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: CircleAvatar(
+                    radius: 32,
+                    backgroundColor: palette.softGreen,
+                    foregroundColor: palette.onSoftGreen,
+                    child: Text(
+                      initials,
+                      textScaler: TextScaler.noScaling,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (name != null)
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      Text(
+                        user.email,
+                        style: TextStyle(color: palette.mutedText),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: summary,
+            builder: (context, value, _) => value == null
+                ? const SizedBox.shrink()
+                : _stats(value, palette),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stats(AccountSummary summary, ReresikPalette palette) {
+    String plain(Tally? tally) =>
+        tally == null ? '–' : '${tally.value}${tally.more ? '+' : ''}';
+    final donated = summary.donatedRupiah;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.cardBorder)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            for (final (value, label) in [
+              (plain(summary.reports), 'Laporan'),
+              (plain(summary.completed), 'Selesai'),
+              (plain(summary.joined), 'Aksi'),
+              (
+                donated == null
+                    ? '–'
+                    : '${formatRupiahShort(donated.value)}${donated.more ? '+' : ''}',
+                'Donasi',
+              ),
+            ])
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          value,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PushSwitch extends StatefulWidget {
+  const _PushSwitch({required this.uid, required this.push});
+
+  final String uid;
+  final PushService push;
+
+  @override
+  State<_PushSwitch> createState() => _PushSwitchState();
+}
+
+class _PushSwitchState extends State<_PushSwitch> {
+  bool _on = false;
+  bool _busy = true;
+  bool _refused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_check());
+  }
+
+  Future<void> _check() async {
+    var on = false;
+    try {
+      on = await widget.push.isAllowed();
+    } catch (_) {
+      // Shown as off; switching it on asks again.
+    }
+    if (mounted) {
+      setState(() {
+        _on = on;
+        _busy = false;
+      });
+    }
+  }
+
+  Future<void> _change(bool on) async {
+    setState(() {
+      _busy = true;
+      _refused = false;
+    });
+    try {
+      if (!on) {
+        await widget.push.disable(widget.uid);
+      } else if (await widget.push.requestPermission()) {
+        await widget.push.register(widget.uid);
+      } else {
+        _refused = true;
+      }
+    } catch (_) {
+      _refused = on;
+    }
+    await _check();
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    secondary: const IconTile(Icons.notifications_outlined, muted: true),
+    title: const Text(
+      'Notifikasi push',
+      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+    ),
+    subtitle: Text(
+      _refused
+          ? 'Belum diizinkan. Buka Setelan HP > Aplikasi > Reresik > Notifikasi.'
+          : _on
+          ? 'Aktif'
+          : 'Nonaktif',
+      style: TextStyle(
+        color: ReresikPalette.of(context).mutedText,
+        fontSize: 12.5,
+      ),
+    ),
+    value: _on,
+    onChanged: _busy ? null : _change,
+  );
+}

@@ -107,6 +107,12 @@ class _Push implements PushService {
   Future<bool> requestPermission() async => allowed = grants;
 
   @override
+  Future<void> disable(String uid) async {
+    allowed = false;
+    log.add('disable $uid');
+  }
+
+  @override
   Future<void> register(String uid) async => log.add('register $uid');
 
   @override
@@ -287,7 +293,7 @@ void main() {
     await _open(tester, _Feed([]));
     await tester.tap(_bell);
     await tester.pumpAndSettle();
-    expect(find.text('Belum ada notifikasi.'), findsOneWidget);
+    expect(find.text('Belum ada notifikasi'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_bell, findsOneWidget);
@@ -299,16 +305,16 @@ void main() {
     await tester.tap(_bell);
     await tester.pumpAndSettle();
     push.log.clear();
-    await tester.tap(find.text('Nyalakan notifikasi'));
+    await tester.tap(find.text('Aktifkan'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Belum diizinkan'), findsOneWidget);
     expect(push.log, isEmpty);
 
     push.grants = true;
-    await tester.tap(find.text('Nyalakan notifikasi'));
+    await tester.tap(find.text('Aktifkan'));
     await tester.pumpAndSettle();
     expect(push.log, ['register member']);
-    expect(find.text('Nyalakan notifikasi'), findsNothing);
+    expect(find.text('Aktifkan'), findsNothing);
   });
 
   testWidgets('Push memuat ulang; ketukan hanya untuk akun yang masuk', (

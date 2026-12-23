@@ -243,7 +243,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Aksi Saya'), findsOneWidget);
-    expect(find.text('Laporan Saya'), findsOneWidget);
+    expect(find.byKey(const ValueKey('my-reports-list')), findsOneWidget);
     expect(find.text('Detail laporan'), findsNothing);
     expect(repository.listCalls, [(uid: 'member', after: null)]);
   });
@@ -332,7 +332,7 @@ void main() {
       await _tap(tester, find.text('Buka kamera'));
       await _tap(tester, _tab('Beranda'));
       expect(camera.session?.closed, isTrue);
-      await _tap(tester, find.text('Buat laporan'));
+      await _tap(tester, _tab('Lapor'));
       expect(
         tester.widget<TextField>(_description).controller?.text,
         'Draf pengguna pertama',
@@ -341,7 +341,7 @@ void main() {
 
       auth.setUser(const ReresikUser(uid: 'rina', email: 'rina@example.test'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
       await _tap(tester, _tab('Lapor'));
       expect(tester.widget<TextField>(_description).controller?.text, isEmpty);
     },
@@ -362,7 +362,7 @@ void main() {
       opening.complete(session);
       await tester.pumpAndSettle();
       expect(session.closed, isTrue);
-      await _tap(tester, find.text('Buat laporan'));
+      await _tap(tester, _tab('Lapor'));
       expect(find.text('Kamera uji'), findsNothing);
     },
   );
@@ -808,7 +808,7 @@ void main() {
         await tester.pump();
 
         expect(oldSession.closed, isTrue);
-        if (switchTab) await _tap(tester, find.text('Buat laporan'));
+        if (switchTab) await _tap(tester, _tab('Lapor'));
         await _tap(tester, find.text('Buka kamera'));
         pending.complete(photo);
         await tester.pumpAndSettle();

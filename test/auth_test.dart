@@ -168,6 +168,17 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+/// Brings a widget clear of the page edges.
+Future<void> _show(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pump();
+}
+
+Future<void> _openAdmin(WidgetTester tester) async {
+  await _tap(tester, find.text('Profil').last); // The bar, not the title.
+  await _tap(tester, find.text('Admin'));
+}
+
 Future<void> _startDecision(
   WidgetTester tester,
   _AdminAuth auth,
@@ -178,7 +189,7 @@ Future<void> _startDecision(
   repository.queue.complete((items: [item], next: null));
   await _mount(tester, auth, repository);
   auth.refreshed.complete(true);
-  await _tap(tester, find.text('Admin'));
+  await _openAdmin(tester);
   await _tap(tester, find.text('Plastik · Kecil'));
   await tester.ensureVisible(_field('Catatan penolakan'));
   await tester.enterText(_field('Catatan penolakan'), '  Coba ulang foto.  ');
@@ -232,7 +243,7 @@ void main() {
         auth.allowed = true;
         auth.switchTo('admin');
         await tester.pumpAndSettle();
-        await _tap(tester, find.text('Admin'));
+        await _openAdmin(tester);
         expect(find.text('Coba ulang keputusan'), findsNothing);
         expect(find.text('Plastik · Kecil'), findsOneWidget);
       },
@@ -252,7 +263,7 @@ void main() {
         repository.queue.complete((items: [item], next: null));
         await _mount(tester, auth, repository);
         auth.refreshed.complete(true);
-        await _tap(tester, find.text('Admin'));
+        await _openAdmin(tester);
         await _tap(tester, find.text('Plastik · Kecil'));
         expect(find.text('Verifikasi pembersihan'), findsOneWidget);
         expect(repository.queueReads, 2);
@@ -269,7 +280,7 @@ void main() {
       repository.queue.complete((items: [item], next: null));
       await _mount(tester, auth, repository);
       auth.refreshed.complete(true);
-      await _tap(tester, find.text('Admin'));
+      await _openAdmin(tester);
       expect(find.textContaining('Kampanye dana simulasi'), findsOneWidget);
       await _tap(tester, find.text('Plastik · Kecil'));
       expect(
@@ -284,10 +295,13 @@ void main() {
   ) async {
     final auth = _AdminAuth();
     await _mount(tester, auth, _Reviews());
+    await _tap(tester, find.text('Profil'));
+    await _show(tester, find.text('Admin'));
     await tester.tap(find.text('Admin'));
     await tester.pump();
     auth.switchTo('second');
     await tester.pumpAndSettle();
+    await _tap(tester, find.text('Profil'));
     expect(find.text('Admin'), findsOneWidget);
     auth.refreshed.complete(false);
     await tester.pumpAndSettle();
@@ -299,6 +313,8 @@ void main() {
     final repository = _Reviews();
     repository.queue.complete((items: <PendingCleanup>[], next: null));
     await _mount(tester, auth, repository);
+    await _tap(tester, find.text('Profil'));
+    await _show(tester, find.text('Admin'));
     await tester.tap(find.text('Admin'));
     auth.refreshed.completeError(StateError('offline'));
     await tester.pumpAndSettle();
@@ -329,6 +345,8 @@ void main() {
     expect(find.text('Admin'), findsNothing);
     auth.tokens.add('admin');
     await tester.pumpAndSettle();
+    await _tap(tester, find.text('Profil'));
+    await _show(tester, find.text('Admin'));
     await tester.tap(find.text('Admin'));
     auth.refreshed.complete(true);
     await tester.pump();
@@ -342,7 +360,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Verifikasi pembersihan'), findsNothing);
     expect(find.text('Admin'), findsNothing);
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Profil'), findsOneWidget);
   });
 
   testWidgets('Pengguna tanpa sesi tidak langsung membuka Beranda', (
@@ -353,7 +371,7 @@ void main() {
     await tester.pumpWidget(MyApp(auth: auth));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsNothing);
+    expect(find.byKey(const ValueKey('page-home')), findsNothing);
     expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
   });
 
@@ -372,7 +390,7 @@ void main() {
     await tester.enterText(_login('Email'), 'sinta@example.test');
     await tester.enterText(_login('Kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Daftar'));
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
 
     await _tap(tester, find.text('Profil'));
     expect(find.text('Sinta'), findsOneWidget);
@@ -384,11 +402,11 @@ void main() {
     await tester.enterText(_login('Kata sandi'), 'wrong-password');
     await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
     expect(find.text('Email atau kata sandi salah.'), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsNothing);
+    expect(find.byKey(const ValueKey('page-home')), findsNothing);
 
     await tester.enterText(_login('Kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
   });
 
   testWidgets('Tanpa konfigurasi Firebase, aplikasi menampilkan petunjuk', (
@@ -396,6 +414,6 @@ void main() {
   ) async {
     await tester.pumpWidget(const MyApp());
     expect(find.text('Firebase belum dikonfigurasi.'), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'Beranda'), findsNothing);
+    expect(find.byKey(const ValueKey('page-home')), findsNothing);
   });
 }

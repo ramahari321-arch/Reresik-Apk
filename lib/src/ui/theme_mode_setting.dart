@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'components.dart';
+import 'theme.dart';
+
 /// Light, dark or follow-the-phone choice, kept on this device only.
 class ThemeModeSetting extends ValueNotifier<ThemeMode> {
   ThemeModeSetting([super.value = ThemeMode.system]);
@@ -41,25 +44,92 @@ class ThemeModePicker extends StatelessWidget {
 
   final ThemeModeSetting setting;
 
+  static const _options = [
+    (ThemeMode.system, 'Ikuti HP', Icons.smartphone),
+    (ThemeMode.light, 'Terang', Icons.light_mode_outlined),
+    (ThemeMode.dark, 'Gelap', Icons.dark_mode_outlined),
+  ];
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Tampilan', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
+      const SectionLabel('Tampilan'),
       ValueListenableBuilder(
         valueListenable: setting,
-        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: ThemeMode.system, label: Text('Ikuti HP')),
-            ButtonSegment(value: ThemeMode.light, label: Text('Terang')),
-            ButtonSegment(value: ThemeMode.dark, label: Text('Gelap')),
+        builder: (context, mode, _) => Row(
+          spacing: 8,
+          children: [
+            for (final (value, label, icon) in _options)
+              Expanded(
+                child: _ThemeOption(
+                  label: label,
+                  icon: icon,
+                  selected: value == mode,
+                  onTap: () => setting.select(value),
+                ),
+              ),
           ],
-          selected: {mode},
-          onSelectionChanged: (choice) => setting.select(choice.single),
         ),
       ),
     ],
   );
+}
+
+class _ThemeOption extends StatelessWidget {
+  const _ThemeOption({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    final color = selected ? palette.onSoftGreen : palette.mutedText;
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      child: Material(
+        color: selected ? palette.softGreen : palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? palette.primary : palette.cardBorder,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+            child: Column(
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

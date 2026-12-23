@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'work_party_card.dart';
 import 'work_party_enrollment.dart';
 import '../ui/components.dart';
 
@@ -8,12 +9,14 @@ class MyJoinedWorkParties extends StatefulWidget {
     super.key,
     required this.uid,
     required this.repository,
-    required this.onOpenReports,
+    this.refresh,
   });
 
   final String uid;
   final WorkPartyEnrollmentRepository? repository;
-  final VoidCallback onOpenReports;
+
+  /// Reloads from the first page, like pulling the list down.
+  final Listenable? refresh;
 
   @override
   State<MyJoinedWorkParties> createState() => _MyJoinedWorkPartiesState();
@@ -29,7 +32,23 @@ class _MyJoinedWorkPartiesState extends State<MyJoinedWorkParties> {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_load);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(MyJoinedWorkParties oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refresh != widget.refresh) {
+      oldWidget.refresh?.removeListener(_load);
+      widget.refresh?.addListener(_load);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refresh?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load({WorkPartyRegistrationCursor? after}) async {
@@ -74,66 +93,52 @@ class _MyJoinedWorkPartiesState extends State<MyJoinedWorkParties> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            children: [
-              Text(
-                'Aksi Diikuti',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              OutlinedButton(
-                onPressed: widget.onOpenReports,
-                child: const Text('Laporan Saya'),
-              ),
-              if (repository != null)
-                TextButton(
-                  onPressed: _loading ? null : _load,
-                  child: const Text('Segarkan'),
-                ),
-            ],
-          ),
-        ),
         if (_loading)
           const LinearProgressIndicator(semanticsLabel: 'Memuat aksi diikuti'),
-        if (_failed)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-            child: Semantics(
-              liveRegion: true,
-              child: const Text('Aksi diikuti tidak dapat dimuat. Coba lagi.'),
-            ),
-          ),
         Expanded(
-          child: ListView(
-            padding: pagePadding(
-              context,
-              const EdgeInsets.fromLTRB(24, 4, 24, 16),
-            ),
-            children: [
-              if (repository == null)
-                const Text('Layanan pendaftaran belum tersedia.')
-              else if (_registrations.isEmpty && !_loading && !_failed)
-                const Text('Belum ada aksi yang diikuti.'),
-              for (final registration in _registrations)
-                CardTile(
-                  icon: Icons.groups_outlined,
-                  title: registration.listing.area.label,
-                  subtitle: registration.listing.schedule,
-                  onTap: () => setState(() => _selected = registration),
-                ),
-              if (next != null)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton(
-                    onPressed: _loading ? null : () => _load(after: next),
-                    child: const Text('Muat lebih banyak'),
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: pagePadding(
+                context,
+                const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              ),
+              children: [
+                if (_failed)
+                  const NoticeBox(
+                    'Aksi diikuti tidak dapat dimuat. Coba segarkan.',
+                    icon: Icons.cloud_off_outlined,
                   ),
-                ),
-            ],
+                if (repository == null)
+                  const NoticeBox(
+                    'Layanan pendaftaran belum tersedia.',
+                    icon: Icons.settings_outlined,
+                  )
+                else if (_registrations.isEmpty && !_loading && !_failed)
+                  const EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: 'Belum ikut aksi',
+                    text:
+                        'Gabung kerja bakti di Beranda untuk mulai '
+                        'berkontribusi.',
+                  ),
+                for (final registration in _registrations)
+                  WorkPartyCard(
+                    listing: registration.listing,
+                    joined: true,
+                    onTap: () => setState(() => _selected = registration),
+                  ),
+                if (next != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton(
+                      onPressed: _loading ? null : () => _load(after: next),
+                      child: const Text('Muat lebih banyak'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -192,7 +197,7 @@ class _JoinedWorkPartyDetailState extends State<_JoinedWorkPartyDetail> {
           alignment: AlignmentDirectional.centerStart,
           child: TextButton(
             onPressed: widget.onBack,
-            child: const Text('Kembali ke Aksi Diikuti'),
+            child: const Text('Kembali ke daftar aksi'),
           ),
         ),
         Text(listing.area.label, style: Theme.of(context).textTheme.titleLarge),

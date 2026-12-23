@@ -30,6 +30,7 @@ class DevicePushService implements PushService {
   DevicePushService._(this._firestore, this._messaging);
 
   static const _fidKey = 'push_installation_id';
+  static const _offKey = 'push_off';
 
   /// Null when the platform has no support or setup fails; the in-app list
   /// keeps working either way.
@@ -136,13 +137,29 @@ class DevicePushService implements PushService {
 
   @override
   Future<bool> isAllowed() async =>
+      !await _isOff() &&
       (await _messaging.getNotificationSettings()).authorizationStatus ==
-      AuthorizationStatus.authorized;
+          AuthorizationStatus.authorized;
+
+  Future<bool> _isOff() async =>
+      (await SharedPreferences.getInstance()).getBool(_offKey) ?? false;
 
   @override
-  Future<bool> requestPermission() async =>
-      (await _messaging.requestPermission()).authorizationStatus ==
-      AuthorizationStatus.authorized;
+  Future<bool> requestPermission() async {
+    final settings = await _messaging.requestPermission();
+    if (settings.authorizationStatus != AuthorizationStatus.authorized) {
+      return false;
+    }
+    await (await SharedPreferences.getInstance()).remove(_offKey);
+    return true;
+  }
+
+  @override
+  Future<void> disable(String uid) async {
+    await (await SharedPreferences.getInstance()).setBool(_offKey, true);
+    await unregister(uid);
+    _uid = uid; // Still signed in; reminders check the switch.
+  }
 
   @override
   Future<void> register(String uid) => _quietly(() async {
@@ -189,6 +206,7 @@ class DevicePushService implements PushService {
   ) => _quietly(() async {
     if (_uid != uid) return;
     await _local.cancelAllPendingNotifications();
+    if (await _isOff()) return;
     final alarms = reminderAlarms(reminders, DateTime.now());
     for (final (index, alarm) in alarms.indexed) {
       if (_uid != uid) return;

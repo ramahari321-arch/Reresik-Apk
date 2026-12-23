@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'work_party_enrollment.dart';
+import 'work_party_card.dart';
 import 'work_party_feed.dart';
 import 'work_party_invitation.dart';
 import '../ui/components.dart';
+import '../ui/format.dart';
+import '../ui/theme.dart';
 
 class MyWorkPartyInvitations extends StatefulWidget {
   const MyWorkPartyInvitations({
@@ -12,14 +15,16 @@ class MyWorkPartyInvitations extends StatefulWidget {
     required this.repository,
     required this.enrollments,
     required this.privateEnrollments,
-    required this.onOpenReports,
+    this.refresh,
   });
 
   final String uid;
   final WorkPartyInvitationRepository repository;
   final WorkPartyEnrollmentRepository? enrollments;
   final WorkPartyPrivateEnrollmentRepository? privateEnrollments;
-  final VoidCallback onOpenReports;
+
+  /// Reloads from the first page, like pulling the list down.
+  final Listenable? refresh;
 
   @override
   State<MyWorkPartyInvitations> createState() => _MyWorkPartyInvitationsState();
@@ -35,7 +40,23 @@ class _MyWorkPartyInvitationsState extends State<MyWorkPartyInvitations> {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_load);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(MyWorkPartyInvitations oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refresh != widget.refresh) {
+      oldWidget.refresh?.removeListener(_load);
+      widget.refresh?.addListener(_load);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refresh?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load({WorkPartyInvitationCursor? after}) async {
@@ -70,33 +91,17 @@ class _MyWorkPartyInvitationsState extends State<MyWorkPartyInvitations> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            children: [
-              Text('Undangan', style: Theme.of(context).textTheme.titleLarge),
-              if (selected != null)
-                OutlinedButton(
-                  onPressed: () => setState(() => _selected = null),
-                  child: const Text('Kembali ke Undangan'),
-                )
-              else ...[
-                OutlinedButton(
-                  onPressed: widget.onOpenReports,
-                  child: const Text('Laporan Saya'),
-                ),
-                TextButton(
-                  onPressed: _loading ? null : _load,
-                  child: const Text('Segarkan'),
-                ),
-              ],
-            ],
+        if (selected != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                onPressed: () => setState(() => _selected = null),
+                child: const Text('Kembali ke Undangan'),
+              ),
+            ),
           ),
-        ),
-        if (selected != null)
           Expanded(
             child: WorkPartyListingDetail.invitation(
               key: ValueKey((widget.uid, selected)),
@@ -106,47 +111,89 @@ class _MyWorkPartyInvitationsState extends State<MyWorkPartyInvitations> {
               uid: widget.uid,
               id: selected,
             ),
-          )
-        else ...[
+          ),
+        ] else ...[
           if (_loading)
             const LinearProgressIndicator(semanticsLabel: 'Memuat undangan'),
           Expanded(
-            child: ListView(
-              padding: pagePadding(
-                context,
-                const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: pagePadding(
+                  context,
+                  const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                ),
+                children: [
+                  if (_failed)
+                    const NoticeBox(
+                      'Undangan tidak dapat dimuat. Coba segarkan.',
+                      icon: Icons.cloud_off_outlined,
+                    )
+                  else if (_invitations.isEmpty && !_loading)
+                    const EmptyState(
+                      icon: Icons.mail_outline,
+                      title: 'Belum ada undangan',
+                      text:
+                          'Bagikan kode akunmu dari Profil supaya bisa '
+                          'diundang.',
+                    ),
+                  for (final invitation in _invitations)
+                    _InvitationCard(
+                      invitation: invitation,
+                      onOpen: () =>
+                          setState(() => _selected = invitation.listing.id),
+                    ),
+                  if (next != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton(
+                        onPressed: _loading ? null : () => _load(after: next),
+                        child: const Text('Muat lebih banyak'),
+                      ),
+                    ),
+                ],
               ),
-              children: [
-                if (_failed)
-                  Semantics(
-                    liveRegion: true,
-                    child: const Text(
-                      'Undangan tidak dapat dimuat. Coba lagi.',
-                    ),
-                  )
-                else if (_invitations.isEmpty && !_loading)
-                  const Text('Belum ada undangan.'),
-                for (final invitation in _invitations)
-                  CardTile(
-                    icon: Icons.mail_outline,
-                    title: invitation.listing.area.label,
-                    subtitle: invitation.listing.schedule,
-                    onTap: () =>
-                        setState(() => _selected = invitation.listing.id),
-                  ),
-                if (next != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton(
-                      onPressed: _loading ? null : () => _load(after: next),
-                      child: const Text('Muat lebih banyak'),
-                    ),
-                  ),
-              ],
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+class _InvitationCard extends StatelessWidget {
+  const _InvitationCard({required this.invitation, required this.onOpen});
+
+  final WorkPartyInvitation invitation;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    return WorkPartyCard(
+      listing: invitation.listing,
+      onTap: onOpen,
+      label: Row(
+        children: [
+          Icon(Icons.mail_outline, size: 16, color: palette.onSoftGreen),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Kamu diundang · ${formatRelative(invitation.invitedAt)}',
+              style: TextStyle(
+                color: palette.onSoftGreen,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+      action: OutlinedButton(
+        onPressed: onOpen,
+        child: const Text('Lihat detail'),
+      ),
     );
   }
 }

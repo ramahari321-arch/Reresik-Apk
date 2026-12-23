@@ -30,10 +30,11 @@ enum WorkPartyTimeZone {
     return day.add(timeOfDay).subtract(_offset);
   }
 
-  String formatSchedule(DateTime scheduledAt) {
-    final wallClock = scheduledAt.toUtc().add(_offset);
-    return '${formatDateTime(wallClock)} $label';
-  }
+  /// Local date and time to print; not a real UTC moment.
+  DateTime wallClock(DateTime time) => time.toUtc().add(_offset);
+
+  String formatSchedule(DateTime scheduledAt) =>
+      '${formatDateTime(wallClock(scheduledAt))} $label';
 }
 
 bool _matchesEntire(RegExp pattern, String input) =>

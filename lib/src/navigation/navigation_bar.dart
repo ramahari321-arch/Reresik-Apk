@@ -57,7 +57,6 @@ class _ReresikNavigationBar extends StatelessWidget {
                               Expanded(
                                 child: GuideTarget(
                                   switch (section) {
-                                    _Section.map => 'nav-peta',
                                     _Section.report => 'nav-lapor',
                                     _ => null,
                                   },

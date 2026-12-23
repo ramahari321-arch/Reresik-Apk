@@ -25,7 +25,6 @@ Future<void> _show(
   WidgetTester tester,
   _History history, {
   required ValueChanged<String> onOpen,
-  required VoidCallback onBack,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -34,7 +33,6 @@ Future<void> _show(
           uid: 'owner-1',
           repository: history,
           onOpen: onOpen,
-          onBack: onBack,
         ),
       ),
     ),
@@ -62,31 +60,22 @@ void main() {
         ], null),
       );
     final opened = <String>[];
-    var backs = 0;
-    await _show(tester, history, onOpen: opened.add, onBack: () => backs++);
+    await _show(tester, history, onOpen: opened.add);
 
     expect(history.calls, [('owner-1', null)]);
-    expect(find.text('Simulasi Rp12.500'), findsOneWidget);
-    expect(find.text('Simulasi Rp3.000'), findsOneWidget);
+    expect(find.text('Rp12.500'), findsOneWidget);
+    expect(find.text('Rp3.000'), findsOneWidget);
+    expect(find.text('20 Des 2026, 09:00'), findsOneWidget);
+    expect(find.text('21 Des 2026, 10:00'), findsOneWidget);
     expect(
-      find.textContaining('Kampanye listing-one · 20 Des 2026'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Kampanye listing-two · 21 Des 2026'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Catatan lama tetap dapat dilihat'),
+      find.textContaining('tetap terlihat di detail kampanye'),
       findsOneWidget,
     );
     expect(find.byType(TextField), findsNothing);
     expect(find.text('Konfirmasi donasi simulasi'), findsNothing);
 
-    await tester.tap(find.text('Simulasi Rp3.000'));
+    await tester.tap(find.text('Rp3.000'));
     expect(opened, ['listing-two']);
-    await tester.tap(find.text('Kembali ke laporan saya'));
-    expect(backs, 1);
   });
 
   testWidgets('refresh replaces history; pagination appends next page', (
@@ -117,11 +106,12 @@ void main() {
           ),
         ], null),
       ]);
-    await _show(tester, history, onOpen: (_) {}, onBack: () {});
-    await tester.tap(find.text('Segarkan riwayat'));
+    await _show(tester, history, onOpen: (_) {});
+    await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
-    expect(find.text('Simulasi Rp100'), findsNothing);
-    expect(find.text('Simulasi Rp200'), findsOneWidget);
+    expect(find.text('Rp100'), findsNothing);
+    // One row plus the running total.
+    expect(find.text('Rp200'), findsNWidgets(2));
     expect(find.text('Muat riwayat berikutnya'), findsOneWidget);
 
     await tester.tap(find.text('Muat riwayat berikutnya'));
@@ -131,8 +121,9 @@ void main() {
       ('owner-1', null),
       ('owner-1', cursor),
     ]);
-    expect(find.text('Simulasi Rp200'), findsOneWidget);
-    expect(find.text('Simulasi Rp300'), findsOneWidget);
+    expect(find.text('Rp200'), findsOneWidget);
+    expect(find.text('Rp300'), findsOneWidget);
+    expect(find.text('Rp500'), findsOneWidget); // The total.
     expect(find.text('Muat riwayat berikutnya'), findsNothing);
   });
 
@@ -142,14 +133,14 @@ void main() {
         StateError('offline'),
         const SimulatedDonationHistoryPage([], null),
       ]);
-    await _show(tester, history, onOpen: (_) {}, onBack: () {});
+    await _show(tester, history, onOpen: (_) {});
     expect(find.text('Riwayat belum dapat dimuat.'), findsOneWidget);
-    expect(find.text('Belum ada catatan simulasi baru.'), findsNothing);
+    expect(find.text('Belum ada donasi'), findsNothing);
 
-    await tester.tap(find.text('Segarkan riwayat'));
+    await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(history.calls, [('owner-1', null), ('owner-1', null)]);
     expect(find.text('Riwayat belum dapat dimuat.'), findsNothing);
-    expect(find.text('Belum ada catatan simulasi baru.'), findsOneWidget);
+    expect(find.text('Belum ada donasi'), findsOneWidget);
   });
 }

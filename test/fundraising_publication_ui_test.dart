@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:reresik/src/home/home_screen.dart';
 import 'package:reresik/src/fundraising/fundraising_feed.dart';
 import 'package:reresik/src/fundraising/fundraising_listing.dart';
 import 'package:reresik/src/report/fundraising_action.dart';
@@ -242,9 +243,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: FundraisingFeed(
-              repository: listings,
-              onOpen: (id) => opened = id,
+            body: HomeScreen(
+              campaigns: listings,
+              onOpenListing: (_) {},
+              onOpenCampaign: (id) => opened = id,
             ),
           ),
         ),
@@ -253,8 +255,7 @@ void main() {
       expect(listings.lists, 1);
       expect(find.text('Target Rp50.000'), findsOneWidget);
       expect(find.textContaining('Sampah pribadi'), findsNothing);
-      expect(find.byType(TextField), findsNothing);
-      await tester.tap(find.text('Segarkan kampanye'));
+      await tester.tap(find.byTooltip('Segarkan'));
       await tester.pumpAndSettle();
       expect(listings.lists, 2);
       await tester.tap(find.text('Target Rp50.000'));

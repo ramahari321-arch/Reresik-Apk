@@ -37,6 +37,8 @@ class NotificationTarget {
   int get hashCode => encode().hashCode;
 }
 
+enum NotificationTone { good, bad, soon }
+
 class AppNotification {
   const AppNotification({
     required this.id,
@@ -45,10 +47,12 @@ class AppNotification {
     required this.body,
     required this.time,
     required this.target,
+    this.tone = NotificationTone.good,
   });
 
   final String id;
   final IconData icon;
+  final NotificationTone tone;
   final String title;
   final String body;
   final DateTime time;
@@ -207,6 +211,7 @@ class RepositoryNotificationFeed implements NotificationFeed {
         AppNotification(
           id: 'soon:${reminder.id}',
           icon: Icons.event_outlined,
+          tone: NotificationTone.soon,
           title: 'Kerja bakti sebentar lagi',
           body: reminder.body,
           time: time,
@@ -228,6 +233,7 @@ class RepositoryNotificationFeed implements NotificationFeed {
   ) => AppNotification(
     id: 'review:${decision.attemptId}',
     icon: decision.approved ? Icons.check_circle_outline : Icons.replay,
+    tone: decision.approved ? NotificationTone.good : NotificationTone.bad,
     title: decision.approved
         ? 'Laporanmu selesai'
         : 'Bukti pembersihan ditolak',

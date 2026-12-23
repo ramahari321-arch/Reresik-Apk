@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_summary.dart';
+import '../account/profile_screen.dart';
 import '../fundraising/fundraising_listing.dart';
 import '../fundraising/simulated_donation.dart';
 import '../fundraising/simulated_donation_history.dart';
@@ -10,7 +11,6 @@ import '../fundraising/simulated_disbursement.dart';
 import '../navigation/reresik_shell.dart';
 import '../notification/app_notification.dart';
 import '../notification/push_service.dart';
-import '../onboarding/feature_guide.dart';
 import '../onboarding/intro_setting.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../report/admin_cleanup_screen.dart';
@@ -37,6 +37,7 @@ class AuthGate extends StatefulWidget {
     this.disbursements,
     this.notifications,
     this.push,
+    this.summary,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -53,6 +54,7 @@ class AuthGate extends StatefulWidget {
   final SimulatedDisbursementRepository? disbursements;
   final NotificationFeed? notifications;
   final PushService? push;
+  final AccountSummaryLoader? summary;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -216,13 +218,25 @@ class _AuthGateState extends State<AuthGate> {
               _adminUid == user.uid && _adminAuth?.currentUid == user.uid;
           final shell = ReresikShell(
             key: ValueKey((user.uid, _accountEpoch)),
-            profile: _AccountPanel(
+            userName: user.name,
+            profile: (summary) => ProfileScreen(
               user: user,
               auth: widget.auth,
+              summary: summary,
               themeMode: widget.themeMode,
               intro: widget.intro,
               push: widget.push,
+              onOpenAdmin: reports is CleanupReviewRepository && adminAllowed
+                  ? () => _checkClaim(user.uid, refresh: true, open: true)
+                  : null,
+              onRetryAdmin:
+                  reports is CleanupReviewRepository &&
+                      _claimFailed &&
+                      _tokenUid == user.uid
+                  ? () => _checkClaim(user.uid, refresh: true, open: true)
+                  : null,
             ),
+            summary: widget.summary,
             uid: user.uid,
             reports: widget.reports,
             listings: widget.listings,
@@ -236,15 +250,6 @@ class _AuthGateState extends State<AuthGate> {
             intro: widget.intro,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
-            onOpenAdmin: reports is CleanupReviewRepository && adminAllowed
-                ? () => _checkClaim(user.uid, refresh: true, open: true)
-                : null,
-            onRetryAdmin:
-                reports is CleanupReviewRepository &&
-                    _claimFailed &&
-                    _tokenUid == user.uid
-                ? () => _checkClaim(user.uid, refresh: true, open: true)
-                : null,
           );
           final epoch = _epoch;
           bool isCurrent() =>
@@ -295,104 +300,5 @@ class _AuthGateState extends State<AuthGate> {
     // refresh/reload loop; the user can reopen Admin in that case.
     if (!reloadQueue && _pendingDecision == null) _adminOpen = false;
     unawaited(_checkClaim(uid, refresh: true, open: reloadQueue));
-  }
-}
-
-class _AccountPanel extends StatefulWidget {
-  const _AccountPanel({
-    required this.user,
-    required this.auth,
-    required this.themeMode,
-    required this.intro,
-    required this.push,
-  });
-
-  final ReresikUser user;
-  final AuthService auth;
-  final ThemeModeSetting? themeMode;
-  final IntroSetting? intro;
-  final PushService? push;
-
-  @override
-  State<_AccountPanel> createState() => _AccountPanelState();
-}
-
-class _AccountPanelState extends State<_AccountPanel> {
-  bool _busy = false;
-
-  Future<void> _copyAccountCode() async {
-    var message = 'Kode akun disalin.';
-    try {
-      await Clipboard.setData(ClipboardData(text: widget.user.uid));
-    } catch (_) {
-      message = 'Kode akun tidak dapat disalin.';
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
-    }
-  }
-
-  Future<void> _replayIntroduction() async {
-    final navigator = Navigator.of(context);
-    await navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => OnboardingScreen(
-          uid: widget.user.uid,
-          onDone: navigator.pop,
-          doneLabel: 'Selesai',
-        ),
-      ),
-    );
-    await widget.intro?.resetGuides();
-  }
-
-  Future<void> _signOut() async {
-    setState(() => _busy = true);
-    try {
-      // While still signed in: the rules only let the owner remove a device.
-      await widget.push?.unregister(widget.user.uid);
-      await widget.auth.signOut();
-    } catch (_) {
-      unawaited(widget.push?.register(widget.user.uid));
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Gagal keluar. Coba lagi.')));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.user.name case final name?)
-          Text(name, style: Theme.of(context).textTheme.titleLarge),
-        Text(widget.user.email),
-        const SizedBox(height: 24),
-        if (widget.themeMode case final setting?) ...[
-          GuideTarget('profil-tema', child: ThemeModePicker(setting: setting)),
-          const SizedBox(height: 24),
-        ],
-        OutlinedButton(
-          onPressed: _busy ? null : _copyAccountCode,
-          child: const Text('Salin kode akun'),
-        ),
-        GuideTarget(
-          'profil-panduan',
-          child: OutlinedButton(
-            onPressed: _busy ? null : _replayIntroduction,
-            child: const Text('Lihat ulang panduan'),
-          ),
-        ),
-        OutlinedButton(
-          onPressed: _busy ? null : _signOut,
-          child: const Text('Keluar'),
-        ),
-      ],
-    );
   }
 }
