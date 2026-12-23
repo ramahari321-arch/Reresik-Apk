@@ -156,6 +156,14 @@ paling besar 100 KB, tanpa metadata) di `publicCards/{listingId}`; foto asli tet
 di bucket privat. Mematikan foto menghapus salinannya. Rules diuji dengan
 `test/emulator/card-rules.cjs`.
 
+## Akun
+
+- **Lupa kata sandi?** di halaman Masuk mengirim tautan reset lewat Firebase.
+  Pesannya sama untuk email yang terdaftar maupun tidak.
+- Nama diubah lewat **Profil > Ubah nama**.
+- Peran admin adalah custom claim `admin: true`. Setelah diberikan, menu
+  **Admin** muncul saat Profil dibuka, tanpa login ulang.
+
 ## Notifikasi
 
 Lonceng di **Beranda** membuka daftar notifikasi: bukti disetujui atau ditolak,
@@ -298,7 +306,11 @@ ada di [`docs/persiapan-cloud.md`](docs/persiapan-cloud.md).
 
 ## Data laporan
 
-- Foto dari kamera diproses menjadi JPEG tanpa EXIF, sisi terpanjang maksimal
+- Foto laporan awal boleh dari kamera atau galeri. Foto galeri disimpan dengan
+  `photoSource: "gallery"` dan diberi label di detail serta di halaman admin.
+  Waktunya diambil dari EXIF bila ada, selain itu memakai waktu pemilihan. Bukti
+  pembersihan selalu dari kamera.
+- Foto dari kamera dan galeri diproses menjadi JPEG tanpa EXIF, sisi terpanjang maksimal
   1280 piksel dan ukuran maksimal 1 MiB. Tampilan lokasi menyertakan perkiraan
   akurasi; aplikasi menunggu hasil GPS hingga 20 detik.
 - Menutup kamera, pindah tab, atau keluar dari akun membatalkan pembukaan kamera
