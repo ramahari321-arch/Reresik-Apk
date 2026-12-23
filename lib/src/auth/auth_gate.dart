@@ -8,6 +8,8 @@ import '../fundraising/simulated_donation.dart';
 import '../fundraising/simulated_donation_history.dart';
 import '../fundraising/simulated_disbursement.dart';
 import '../navigation/reresik_shell.dart';
+import '../notification/app_notification.dart';
+import '../notification/push_service.dart';
 import '../report/admin_cleanup_screen.dart';
 import '../report/cleanup_review.dart';
 import '../report/report.dart';
@@ -29,6 +31,8 @@ class AuthGate extends StatefulWidget {
     this.donations,
     this.donationHistory,
     this.disbursements,
+    this.notifications,
+    this.push,
     required this.listingId,
     required this.onSelectListing,
   });
@@ -42,6 +46,8 @@ class AuthGate extends StatefulWidget {
   final SimulatedDonationRepository? donations;
   final SimulatedDonationHistoryRepository? donationHistory;
   final SimulatedDisbursementRepository? disbursements;
+  final NotificationFeed? notifications;
+  final PushService? push;
   final String? listingId;
   final ValueChanged<String?> onSelectListing;
 
@@ -195,6 +201,7 @@ class _AuthGateState extends State<AuthGate> {
               user: user,
               auth: widget.auth,
               themeMode: widget.themeMode,
+              push: widget.push,
             ),
             uid: user.uid,
             reports: widget.reports,
@@ -204,6 +211,8 @@ class _AuthGateState extends State<AuthGate> {
             donations: widget.donations,
             donationHistory: widget.donationHistory,
             disbursements: widget.disbursements,
+            notifications: widget.notifications,
+            push: widget.push,
             listingId: widget.listingId,
             onSelectListing: widget.onSelectListing,
             onOpenAdmin: reports is CleanupReviewRepository && adminAllowed
@@ -273,11 +282,13 @@ class _AccountPanel extends StatefulWidget {
     required this.user,
     required this.auth,
     required this.themeMode,
+    required this.push,
   });
 
   final ReresikUser user;
   final AuthService auth;
   final ThemeModeSetting? themeMode;
+  final PushService? push;
 
   @override
   State<_AccountPanel> createState() => _AccountPanelState();
@@ -302,8 +313,11 @@ class _AccountPanelState extends State<_AccountPanel> {
   Future<void> _signOut() async {
     setState(() => _busy = true);
     try {
+      // While still signed in: the rules only let the owner remove a device.
+      await widget.push?.unregister(widget.user.uid);
       await widget.auth.signOut();
     } catch (_) {
+      unawaited(widget.push?.register(widget.user.uid));
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,

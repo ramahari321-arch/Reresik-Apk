@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../fundraising/firebase_fundraising_listing_repository.dart';
@@ -11,6 +12,10 @@ import '../fundraising/firebase_simulated_donation_history_repository.dart';
 import '../fundraising/simulated_donation_history.dart';
 import '../fundraising/simulated_disbursement.dart';
 import '../fundraising/firebase_simulated_disbursement_repository.dart';
+import '../notification/app_notification.dart';
+import '../notification/device_push_service.dart';
+import '../notification/push_event_client.dart';
+import '../notification/push_service.dart';
 import '../report/device_report_services.dart';
 import '../report/firebase_report_repository.dart';
 import '../report/report.dart';
@@ -45,6 +50,8 @@ Future<
     SimulatedDonationRepository? donations,
     SimulatedDonationHistoryRepository? donationHistory,
     SimulatedDisbursementRepository? disbursements,
+    NotificationFeed? notifications,
+    PushService? push,
   })
 >
 initializeFirebase() async {
@@ -60,26 +67,30 @@ initializeFirebase() async {
     // FlutterFire maps localhost to 10.0.2.2 on Android.
     await auth.useAuthEmulator('localhost', 9099);
     final firestore = _initializeFirestore(app, emulator: true);
+    final photoOrigin = Uri(
+      scheme: 'http',
+      host: kIsWeb ? '127.0.0.1' : '10.0.2.2',
+      port: const int.fromEnvironment('RERESIK_PHOTO_PORT', defaultValue: 5100),
+    );
+    final reports = _initializeReports(
+      auth,
+      firestore,
+      photoOrigin: photoOrigin,
+    );
+    // FCM has no emulator, so events are not announced here.
+    final listings = firestore == null
+        ? null
+        : FirebaseWorkPartyListingRepository(firestore);
+    final enrollments = firestore == null
+        ? null
+        : FirebaseWorkPartyEnrollmentRepository(firestore);
     return (
       auth: FirebaseAuthService(auth),
-      reports: _initializeReports(
-        auth,
-        firestore,
-        photoOrigin: Uri(
-          scheme: 'http',
-          host: kIsWeb ? '127.0.0.1' : '10.0.2.2',
-          port: const int.fromEnvironment(
-            'RERESIK_PHOTO_PORT',
-            defaultValue: 5100,
-          ),
-        ),
-      ),
-      listings: firestore == null
-          ? null
-          : FirebaseWorkPartyListingRepository(firestore),
-      enrollments: firestore == null
-          ? null
-          : FirebaseWorkPartyEnrollmentRepository(firestore),
+      reports: reports,
+      listings: listings,
+      enrollments: enrollments,
+      notifications: _notifications(reports, listings, enrollments),
+      push: null,
       fundraisingListings: firestore == null
           ? null
           : FirebaseFundraisingListingRepository(firestore),
@@ -126,19 +137,34 @@ initializeFirebase() async {
   const photoUrl = String.fromEnvironment('RERESIK_PHOTO_URL');
   // Do not send ID tokens to plaintext or malformed endpoints in cloud mode.
   final securePhotoOrigin = photoGatewayUrl(photoUrl);
+  final events = PushEventClient(
+    securePhotoOrigin,
+    (uid) => _tokenFor(auth, uid),
+  );
+  final reports = _initializeReports(
+    auth,
+    firestore,
+    photoOrigin: securePhotoOrigin,
+    events: events,
+  );
+  final listings = firestore == null
+      ? null
+      : FirebaseWorkPartyListingRepository(firestore, events: events);
+  final enrollments = firestore == null
+      ? null
+      : FirebaseWorkPartyEnrollmentRepository(firestore);
   return (
     auth: FirebaseAuthService(auth),
-    reports: _initializeReports(
-      auth,
-      firestore,
-      photoOrigin: securePhotoOrigin,
-    ),
-    listings: firestore == null
+    reports: reports,
+    listings: listings,
+    enrollments: enrollments,
+    notifications: _notifications(reports, listings, enrollments),
+    push: firestore == null
         ? null
-        : FirebaseWorkPartyListingRepository(firestore),
-    enrollments: firestore == null
-        ? null
-        : FirebaseWorkPartyEnrollmentRepository(firestore),
+        : await DevicePushService.start(
+            firestore,
+            () => FirebaseMessaging.instance,
+          ),
     fundraisingListings: firestore == null
         ? null
         : FirebaseFundraisingListingRepository(firestore),
@@ -152,6 +178,30 @@ initializeFirebase() async {
         ? null
         : FirebaseSimulatedDisbursementRepository(firestore),
   );
+}
+
+NotificationFeed? _notifications(
+  ReportServices? reports,
+  FirebaseWorkPartyListingRepository? listings,
+  WorkPartyEnrollmentRepository? enrollments,
+) {
+  final repository = reports?.repository;
+  if (repository == null) return null;
+  return RepositoryNotificationFeed(
+    reports: repository,
+    decisions: repository is CleanupDecisionReader
+        ? repository as CleanupDecisionReader
+        : null,
+    invitations: listings,
+    enrollments: enrollments,
+  );
+}
+
+Future<String?> _tokenFor(FirebaseAuth auth, String uid) async {
+  final user = auth.currentUser;
+  if (user == null || user.uid != uid) return null;
+  final token = await user.getIdToken();
+  return auth.currentUser?.uid == uid ? token : null;
 }
 
 FirebaseFirestore? _initializeFirestore(
@@ -173,17 +223,13 @@ ReportServices? _initializeReports(
   FirebaseAuth auth,
   FirebaseFirestore? firestore, {
   Uri? photoOrigin,
+  PushEventClient? events,
 }) {
   if (firestore == null) return null;
-  final photos = ReportPhotoClient(photoOrigin, (uid) async {
-    final user = auth.currentUser;
-    if (user == null || user.uid != uid) return null;
-    final token = await user.getIdToken();
-    return auth.currentUser?.uid == uid ? token : null;
-  });
+  final photos = ReportPhotoClient(photoOrigin, (uid) => _tokenFor(auth, uid));
   return ReportServices(
     camera: DeviceReportCamera(),
     locator: const DeviceReportLocator(),
-    repository: FirebaseReportRepository(firestore, photos),
+    repository: FirebaseReportRepository(firestore, photos, events: events),
   );
 }

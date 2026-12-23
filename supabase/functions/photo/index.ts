@@ -1,7 +1,10 @@
+import { cert } from 'firebase-admin/app';
 import { createPhotoAuth } from './auth.mjs';
 import { createFirebaseAdminVerifier } from './firebase-verifier.mjs';
 import { createFirestoreReaders } from './firestore.mjs';
 import { createGateway } from './gateway.mjs';
+import { createNotify } from './notify.mjs';
+import { cacheAccessToken, createPush } from './push.mjs';
 import { createStorage } from './storage.mjs';
 
 const env = {
@@ -13,13 +16,11 @@ const env = {
 };
 
 const emulator = env.RERESIK_PHOTO_EMULATOR === 'true';
-const verifier = await createFirebaseAdminVerifier(env.FIREBASE_PROJECT_ID, {
-  emulator,
-  credentials: emulator ? undefined : {
-    clientEmail: Deno.env.get('FIREBASE_CLIENT_EMAIL'),
-    privateKey: Deno.env.get('FIREBASE_PRIVATE_KEY')?.replaceAll('\\n', '\n'),
-  },
-});
+const credentials = emulator ? undefined : {
+  clientEmail: Deno.env.get('FIREBASE_CLIENT_EMAIL'),
+  privateKey: Deno.env.get('FIREBASE_PRIVATE_KEY')?.replaceAll('\\n', '\n'),
+};
+const verifier = await createFirebaseAdminVerifier(env.FIREBASE_PROJECT_ID, { emulator, credentials });
 const auth = createPhotoAuth(env, {
   verifyCloud: verifier,
   verifyEmulator: emulator ? verifier : undefined,
@@ -40,4 +41,10 @@ const storage = createStorage({
 
 const allowedOrigins = (Deno.env.get('RERESIK_WEB_ORIGINS') ?? '')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
-Deno.serve(createGateway({ verify: auth.verify, ...readers, storage, allowedOrigins }));
+// FCM has no emulator, so push only exists in cloud mode.
+const notify = credentials && createNotify({ ...readers, send: createPush({
+  project: env.FIREBASE_PROJECT_ID,
+  accessToken: cacheAccessToken(() =>
+    cert({ projectId: env.FIREBASE_PROJECT_ID, ...credentials }).getAccessToken()),
+}) });
+Deno.serve(createGateway({ verify: auth.verify, ...readers, storage, notify, allowedOrigins }));

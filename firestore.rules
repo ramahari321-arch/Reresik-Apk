@@ -512,6 +512,15 @@ service cloud.firestore {
         && ownsPrivateListing(listingId);
     }
 
+    // Firebase installation IDs. Only the gateway lists them, through the
+    // service account.
+    match /users/{uid}/devices/{deviceId} {
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && deviceId.matches('[A-Za-z0-9_-]{16,64}')
+        && request.resource.data == {'updatedAt': request.time};
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
     match /users/{uid}/workPartyInvitations/{listingId} {
       function sendsInvitation() {
         let summaryPath = invitationListingPath(listingId);

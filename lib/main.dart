@@ -7,6 +7,8 @@ import 'src/fundraising/fundraising_listing.dart';
 import 'src/fundraising/simulated_donation.dart';
 import 'src/fundraising/simulated_donation_history.dart';
 import 'src/fundraising/simulated_disbursement.dart';
+import 'src/notification/app_notification.dart';
+import 'src/notification/push_service.dart';
 import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
@@ -32,6 +34,8 @@ Future<void> main() async {
         donations: services.donations,
         donationHistory: services.donationHistory,
         disbursements: services.disbursements,
+        notifications: services.notifications,
+        push: services.push,
         initialListingId: uri == null ? null : workPartyListingIdFromUri(uri),
       ),
     );
@@ -59,6 +63,8 @@ class MyApp extends StatefulWidget {
     this.donations,
     this.donationHistory,
     this.disbursements,
+    this.notifications,
+    this.push,
     this.initialListingId,
     this.setupMessage,
   });
@@ -73,6 +79,8 @@ class MyApp extends StatefulWidget {
   final SimulatedDonationRepository? donations;
   final SimulatedDonationHistoryRepository? donationHistory;
   final SimulatedDisbursementRepository? disbursements;
+  final NotificationFeed? notifications;
+  final PushService? push;
   final String? initialListingId;
   final String? setupMessage;
 
@@ -138,6 +146,8 @@ class _MyAppState extends State<MyApp> {
               donations: widget.donations,
               donationHistory: widget.donationHistory,
               disbursements: widget.disbursements,
+              notifications: widget.notifications,
+              push: widget.push,
               listingId: _listingId,
               onSelectListing: _selectListing,
             )

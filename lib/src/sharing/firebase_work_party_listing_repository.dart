@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../notification/push_event_client.dart';
 import '../report/report.dart' show actionInProgressStatus;
 import '../report/work_party_action.dart';
 import 'work_party_listing.dart';
@@ -9,9 +12,10 @@ const _server = GetOptions(source: Source.server);
 
 class FirebaseWorkPartyListingRepository
     implements WorkPartyListingRepository, WorkPartyInvitationRepository {
-  const FirebaseWorkPartyListingRepository(this._firestore);
+  const FirebaseWorkPartyListingRepository(this._firestore, {this.events});
 
   final FirebaseFirestore _firestore;
+  final PushEventClient? events;
 
   CollectionReference<Map<String, dynamic>> get _listings =>
       _firestore.collection('workPartyListings');
@@ -269,6 +273,7 @@ class FirebaseWorkPartyListingRepository
     _requireConfirmed(receipt.metadata);
     if (receipt.data() case final fields?) {
       WorkPartyInvitation.fromFields(id, fields);
+      unawaited(events?.invited(uid, recipient, id));
       return;
     }
     if (failure is WorkPartySharingRejection ||

@@ -141,6 +141,26 @@ luar tampilan, atau lokasinya tidak dapat digambar. Kembali dari detail
 mempertahankan tampilan peta dan halaman yang sudah dimuat. Riwayat lengkap ada
 di **Aksi Saya**.
 
+## Notifikasi
+
+Lonceng di **Beranda** membuka daftar notifikasi: bukti disetujui atau ditolak,
+undangan kerja bakti, dan kerja bakti yang mulai dalam 24 jam. Daftar disusun
+dari dokumen yang sudah boleh dibaca akun (20 data terbaru per sumber), jadi
+tidak ada koleksi notifikasi di server. Status sudah dibaca disimpan di HP.
+
+Di Android, tombol **Nyalakan notifikasi** meminta izin. Sesudahnya:
+
+- **Pengingat kerja bakti** muncul sehari dan sejam sebelumnya. Jadwalnya
+  dipasang di HP saat daftar dimuat, dan bisa meleset beberapa menit.
+- **Push** untuk keputusan admin dan undangan dikirim lewat Firebase Cloud
+  Messaging oleh `POST /v1/notify` di gateway foto. Aplikasi pengirim hanya
+  menyebut ID kejadian; gateway membacanya lagi dari Firestore, menolak yang
+  lebih tua dari 10 menit, dan menentukan sendiri isi pesannya.
+
+ID instalasi HP disimpan di `users/{uid}/devices` dan dihapus saat **Keluar**.
+Push tidak tersedia di web maupun emulator. Rules diuji dengan
+`test/emulator/device-rules.cjs` saat emulator Auth dan Firestore menyala.
+
 ## Jalankan dengan Firebase Emulator Suite
 
 Gunakan Flutter dengan Dart yang memenuhi batas SDK di `pubspec.yaml`, Node.js

@@ -45,5 +45,9 @@ export function createFirestoreReaders({ project, emulatorHost, timeoutMs = 8000
       if (!idPattern.test(id) || !attemptPattern.test(attempt)) throw new Error('Invalid review ID');
       return read(`reports/${id}/cleanupReviews/${attempt}`, token);
     },
+    async invitation(uid, listingId, token) {
+      if (!/^[A-Za-z0-9]{28}$/.test(uid) || !attemptPattern.test(listingId)) throw new Error('Invalid invitation ID');
+      return read(`users/${uid}/workPartyInvitations/${listingId}`, token);
+    },
   };
 }

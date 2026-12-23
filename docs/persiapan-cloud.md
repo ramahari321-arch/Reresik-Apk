@@ -213,6 +213,11 @@ menunggu paling lama 20 detik.
 Belum terbukti: aplikasi di HP lewat data seluler, build Android, dan beberapa
 pengguna sekaligus.
 
+Notifikasi push juga belum terbukti. Kodenya memerlukan `firestore.rules` dan
+gateway versi baru, jadi keduanya harus dipasang ulang (bagian 2 dan 3). Service
+account harus boleh memakai **Firebase Cloud Messaging API (V1)**; periksa di
+**Project settings > Cloud Messaging**. Push hanya dapat diuji di HP asli.
+
 Sebelum rilis publik: bersihkan foto tanpa laporan, batasi kuota per akun, ganti
 kunci penanda tangan APK, serta persempit izin service account gateway.
 

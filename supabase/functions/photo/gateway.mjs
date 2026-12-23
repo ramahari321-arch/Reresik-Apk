@@ -4,6 +4,7 @@ import { jpeg } from './jpeg.mjs';
 const suffix = /^[A-Za-z0-9]{20}$/;
 const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const maxBytes = 1024 * 1024;
+const notifyPath = /^(?:\/functions\/v1\/photo|\/photo)?\/v1\/notify$/;
 
 function pathFrom(url) {
   const match = /^(?:\/functions\/v1\/photo|\/photo)?\/v1\/reports\/([^/]+)\/([^/]+)\/(before|after)(?:\/([^/]+))?$/.exec(new URL(url).pathname);
@@ -47,8 +48,20 @@ async function discardBody(request) {
   } catch { /* Client went away; the response no longer matters. */ }
 }
 
+/** Reads at most [limit] bytes; null when there is more. */
+async function smallText(request, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+}
+
 /** Storage adapter must provide atomic create-if-absent; never expose public URLs. */
-export function createGateway({ verify, report, review, storage, validPhoto = jpeg, now = Date.now, allowedOrigins = [] }) {
+export function createGateway({ verify, report, review, storage, notify, validPhoto = jpeg, now = Date.now, allowedOrigins = [] }) {
   async function handle(request) {
     let respond = reply;
     try {
@@ -56,7 +69,7 @@ export function createGateway({ verify, report, review, storage, validPhoto = jp
       if (origin && !allowedOrigins.includes(origin)) return reply(403, 'Origin denied');
       const cors = origin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-        'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS' } : {};
+        'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS' } : {};
       if (request.method === 'OPTIONS') {
         if (!origin) return reply(403, 'Origin required');
         return new Response(null, { status: 204, headers: { ...cors, 'Cache-Control': 'no-store' } });
@@ -66,12 +79,21 @@ export function createGateway({ verify, report, review, storage, validPhoto = jp
         for (const [key, value] of Object.entries(cors)) response.headers.set(key, value);
         return response;
       };
-      if (!['GET', 'PUT'].includes(request.method)) return respond(405, 'Method denied');
+      const notifying = request.method === 'POST' && notify && notifyPath.test(new URL(request.url).pathname);
+      if (!notifying && !['GET', 'PUT'].includes(request.method)) return respond(405, 'Method denied');
       const token = /^Bearer ([^\s]+)$/.exec(request.headers.get('Authorization') || '')?.[1];
       if (!token) return respond(401, 'Authentication required');
       let user;
       try { user = await verify(token); } catch { return respond(401, 'Invalid token'); }
       if (!user?.uid) return respond(401, 'Invalid token');
+      if (notifying) {
+        const text = await smallText(request, 1024);
+        if (text === null) return respond(413, 'Event too large');
+        let event;
+        try { event = JSON.parse(text); } catch { return respond(400, 'Invalid event'); }
+        const status = await notify(user, token, event);
+        return respond(status, status === 204 ? null : 'Event not confirmed');
+      }
       const target = pathFrom(request.url);
       if (!target) return respond(404, 'Unknown photo');
       const own = user.uid === target.uid;

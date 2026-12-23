@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,10 @@ import '../fundraising/simulated_disbursement.dart';
 import '../fundraising/simulated_donation.dart';
 import '../fundraising/simulated_donation_history.dart';
 import '../fundraising/my_simulated_donations.dart';
+import '../notification/app_notification.dart';
+import '../notification/notification_center.dart';
+import '../notification/notifications_screen.dart';
+import '../notification/push_service.dart';
 import '../report/my_report_map_screen.dart';
 import '../report/my_reports_screen.dart';
 import '../report/report.dart';
@@ -57,6 +63,8 @@ class ReresikShell extends StatefulWidget {
     this.donations,
     this.donationHistory,
     this.disbursements,
+    this.notifications,
+    this.push,
     this.onOpenAdmin,
     this.onRetryAdmin,
     required this.listingId,
@@ -72,6 +80,8 @@ class ReresikShell extends StatefulWidget {
   final SimulatedDonationRepository? donations;
   final SimulatedDonationHistoryRepository? donationHistory;
   final SimulatedDisbursementRepository? disbursements;
+  final NotificationFeed? notifications;
+  final PushService? push;
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
   final String? listingId;
@@ -88,13 +98,91 @@ class _ReresikShellState extends State<ReresikShell> {
   bool _showJoined = false;
   bool _showInvitations = false;
   bool _showDonations = false;
+  bool _showNotifications = false;
+  NotificationCenter? _notifications;
+  AppLifecycleListener? _lifecycle;
   String? _fundraisingListingId;
   final _sharing = <String, ReportSharingState>{};
   final _cleanupAttempts = <String, CleanupEvidenceAttempt>{};
 
   @override
+  void initState() {
+    super.initState();
+    _startNotifications();
+  }
+
+  void _startNotifications() {
+    if (widget.push case final push?) {
+      push.received.addListener(_pushReceived);
+      push.tapped.addListener(_pushTapped);
+      unawaited(push.register(widget.uid));
+    }
+    if (widget.notifications case final feed?) {
+      final center = NotificationCenter(widget.uid, feed, widget.push);
+      _notifications = center;
+      _lifecycle = AppLifecycleListener(onResume: center.refreshIfStale);
+      unawaited(center.refresh());
+    }
+    // The tap that launched the app came before this shell existed.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pushTapped());
+  }
+
+  void _stopNotifications(PushService? push) {
+    push?.received.removeListener(_pushReceived);
+    push?.tapped.removeListener(_pushTapped);
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _notifications?.dispose();
+    _notifications = null;
+  }
+
+  void _pushReceived() => unawaited(_notifications?.refresh());
+
+  void _pushTapped() {
+    final push = widget.push;
+    final tap = push?.tapped.value;
+    if (!mounted || push == null || tap == null) return;
+    push.tapped.value = null;
+    // Sent to an account that is no longer the one signed in.
+    if (tap.uid != widget.uid) return;
+    _openTarget(tap.target);
+    unawaited(_notifications?.refresh());
+  }
+
+  void _openTarget(NotificationTarget target) {
+    if (target.reportId case final id?) {
+      _openReport(id);
+      return;
+    }
+    _select(_Section.activities);
+    setState(() {
+      _showJoined = target.isJoined;
+      _showInvitations = !target.isJoined;
+    });
+  }
+
+  void _openNotifications() {
+    setState(() => _showNotifications = true);
+    unawaited(_notifications?.refreshIfStale());
+  }
+
+  /// Unread marks stay visible while reading and clear on the way out.
+  void _leaveNotifications() {
+    if (!_showNotifications) return;
+    _showNotifications = false;
+    unawaited(_notifications?.markAllSeen());
+  }
+
+  @override
   void didUpdateWidget(ReresikShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.notifications != widget.notifications ||
+        oldWidget.push != widget.push) {
+      _showNotifications = false;
+      _stopNotifications(oldWidget.push);
+      _startNotifications();
+    }
     if (oldWidget.uid != widget.uid || oldWidget.listings != widget.listings) {
       _disposeSharing();
     }
@@ -112,6 +200,7 @@ class _ReresikShellState extends State<ReresikShell> {
 
   @override
   void dispose() {
+    _stopNotifications(widget.push);
     _disposeSharing();
     _disposeCleanupAttempts();
     super.dispose();
@@ -136,10 +225,12 @@ class _ReresikShellState extends State<ReresikShell> {
         _detailId == null &&
         !_showInvitations &&
         !_showDonations &&
+        !_showNotifications &&
         _fundraisingListingId == null) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
+    _leaveNotifications();
     setState(() {
       _section = section;
       _detailId = null;
@@ -153,6 +244,7 @@ class _ReresikShellState extends State<ReresikShell> {
 
   void _openReport(String id, {_Section from = _Section.activities}) {
     FocusManager.instance.primaryFocus?.unfocus();
+    _leaveNotifications();
     setState(() {
       _section = from;
       _detailId = id;
@@ -187,15 +279,25 @@ class _ReresikShellState extends State<ReresikShell> {
         _section == _Section.home &&
         _fundraisingListingId != null &&
         !showingListing;
+    final notifications = _notifications;
+    final showingHome =
+        _section == _Section.home && !showingListing && !showingFundraising;
+    final showingNotifications = showingHome && _showNotifications;
     final showingMap = _section == _Section.map && !showingDetail;
     final repository = widget.reports?.repository;
     return PopScope<Object?>(
-      canPop: !showingDetail && !showingListing && !showingFundraising,
+      canPop:
+          !showingDetail &&
+          !showingListing &&
+          !showingFundraising &&
+          !showingNotifications,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (showingDetail) _select(_section);
         if (showingListing) widget.onSelectListing(null);
-        if (showingFundraising) _select(_Section.home);
+        if (showingFundraising || showingNotifications) {
+          _select(_Section.home);
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -213,6 +315,14 @@ class _ReresikShellState extends State<ReresikShell> {
                 onPressed: widget.onOpenAdmin,
                 child: const Text('Admin'),
               ),
+            if (notifications != null &&
+                showingHome &&
+                !showingDetail &&
+                !showingNotifications)
+              NotificationBell(
+                center: notifications,
+                onPressed: _openNotifications,
+              ),
           ],
           title: showingDetail
               ? const HeaderTitle('Detail laporan')
@@ -220,8 +330,16 @@ class _ReresikShellState extends State<ReresikShell> {
               ? const HeaderTitle('Aksi terbuka')
               : showingFundraising
               ? const HeaderTitle('Galang dana terbuka')
+              : showingNotifications
+              ? const HeaderTitle('Notifikasi')
               : HeaderTitle(_section.title, subtitle: _section.subtitle),
-          leading: showingFundraising
+          leading: showingNotifications
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: 'Tutup notifikasi',
+                  onPressed: () => _select(_Section.home),
+                )
+              : showingFundraising
               ? IconButton(
                   icon: const BackButtonIcon(),
                   tooltip: 'Tutup ringkasan kampanye',
@@ -374,6 +492,15 @@ class _ReresikShellState extends State<ReresikShell> {
         id: listingId,
         donations: widget.donations,
         uid: widget.uid,
+      );
+    }
+    if (_notifications case final center?
+        when _section == _Section.home && _showNotifications) {
+      return NotificationsScreen(
+        uid: widget.uid,
+        center: center,
+        push: widget.push,
+        onOpen: _openTarget,
       );
     }
     return ListView(

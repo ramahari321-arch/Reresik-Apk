@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,16 +9,22 @@ import 'report_photo_client.dart';
 import 'work_party_action.dart';
 import 'fundraising_action.dart';
 import '../fundraising/fundraising_listing.dart';
+import '../notification/app_notification.dart';
+import '../notification/push_event_client.dart';
 
 const _pageSize = 20;
 const _server = GetOptions(source: Source.server);
 
 class FirebaseReportRepository
-    implements ReportRepository, CleanupReviewRepository {
-  const FirebaseReportRepository(this._firestore, this._photos);
+    implements
+        ReportRepository,
+        CleanupReviewRepository,
+        CleanupDecisionReader {
+  const FirebaseReportRepository(this._firestore, this._photos, {this.events});
 
   final FirebaseFirestore _firestore;
   final ReportPhotoClient _photos;
+  final PushEventClient? events;
 
   CollectionReference<Map<String, dynamic>> get _reports =>
       _firestore.collection('reports');
@@ -136,13 +143,16 @@ class FirebaseReportRepository
         return true;
       }, maxAttempts: 1);
       if (!isCurrent()) throw expired;
+      if (result) unawaited(events?.reviewed(adminUid, id, attempt));
       return result;
     } catch (_) {
       if (!isCurrent()) throw expired;
       final confirmed = (await _readConfirmed(receipt)).data();
       if (!isCurrent()) throw expired;
-      if (confirmed != null) return matchesReceipt(confirmed);
-      rethrow;
+      if (confirmed == null) rethrow;
+      final saved = matchesReceipt(confirmed);
+      if (saved) unawaited(events?.reviewed(adminUid, id, attempt));
+      return saved;
     }
   }
 
@@ -327,6 +337,28 @@ class FirebaseReportRepository
     String id,
     String attempt,
   ) => _firestore.doc('reports/$id/cleanupReviews/$attempt');
+
+  @override
+  Future<CleanupDecisionReceipt?> readDecision(
+    String uid,
+    SavedReport report,
+  ) async {
+    final attempt = cleanupAttemptId(
+      uid,
+      report.id,
+      report.cleanupEvidence?.photoPath,
+    );
+    final data = (await _readConfirmed(_reviewRef(report.id, attempt))).data();
+    final decidedAt = data?['decidedAt'];
+    final note = data?['note'];
+    if (decidedAt is! Timestamp || note is! String) return null;
+    return (
+      attemptId: attempt,
+      approved: data!['decision'] == 'approved',
+      note: note,
+      decidedAt: decidedAt.toDate(),
+    );
+  }
 
   Future<SavedReport> _ownerReport(
     String uid,
