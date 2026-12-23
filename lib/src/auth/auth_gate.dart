@@ -127,10 +127,34 @@ class _AuthGateState extends State<AuthGate> {
         _refreshing = false;
         _claimFailed = false;
         _pendingDecision = null;
+        _roleCheckedAt = null;
       });
     }
     if (uid == null || _refreshing) return;
     await _checkClaim(uid);
+  }
+
+  DateTime? _roleCheckedAt;
+
+  /// A role granted after sign-in only reaches the app with a new token, which
+  /// Firebase otherwise fetches once an hour. Fetch one when Profil opens.
+  Future<void> _lookForNewRole(String uid) async {
+    final last = _roleCheckedAt;
+    if (_adminAuth == null ||
+        _adminUid == uid ||
+        _refreshing ||
+        last != null &&
+            DateTime.now().difference(last) < const Duration(minutes: 1)) {
+      return;
+    }
+    _roleCheckedAt = DateTime.now();
+    try {
+      final allowed = await _adminAuth!.hasAdminClaim(uid, refresh: true);
+      // The new token usually announces itself; this covers when it did not.
+      if (allowed && mounted && _adminUid != uid) await _checkClaim(uid);
+    } catch (error) {
+      debugPrint('Role check skipped: ${error.runtimeType}');
+    }
   }
 
   Future<void> _checkClaim(
@@ -226,6 +250,7 @@ class _AuthGateState extends State<AuthGate> {
               themeMode: widget.themeMode,
               intro: widget.intro,
               push: widget.push,
+              onOpened: () => _lookForNewRole(user.uid),
               onOpenAdmin: reports is CleanupReviewRepository && adminAllowed
                   ? () => _checkClaim(user.uid, refresh: true, open: true)
                   : null,

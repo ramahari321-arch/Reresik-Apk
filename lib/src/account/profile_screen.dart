@@ -27,6 +27,7 @@ class ProfileScreen extends StatefulWidget {
     this.push,
     this.onOpenAdmin,
     this.onRetryAdmin,
+    this.onOpened,
   });
 
   final ReresikUser user;
@@ -38,12 +39,26 @@ class ProfileScreen extends StatefulWidget {
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onRetryAdmin;
 
+  /// Lets the owner of the session check for a newly granted role.
+  final VoidCallback? onOpened;
+
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onOpened?.call();
+  }
+
+  Future<void> _rename() => showDialog<void>(
+    context: context,
+    builder: (_) => _RenameDialog(auth: widget.auth, name: widget.user.name),
+  );
 
   Future<void> _copyAccountCode() async {
     var message = 'Kode akun disalin.';
@@ -114,6 +129,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Divider(height: 1, color: palette.cardBorder),
               ],
               SettingRow(
+                icon: Icons.badge_outlined,
+                title: 'Ubah nama',
+                onTap: _busy ? null : _rename,
+              ),
+              Divider(height: 1, color: palette.cardBorder),
+              SettingRow(
                 icon: Icons.copy_outlined,
                 title: 'Salin kode akun',
                 value: uid.length > 10 ? '${uid.substring(0, 8)}…' : uid,
@@ -171,6 +192,98 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
     );
   }
+}
+
+const _nameLimit = 60;
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.auth, required this.name});
+
+  final AuthService auth;
+  final String? name;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Isi nama.');
+      return;
+    }
+    if (name == widget.name) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.auth.updateName(name);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error is AuthFailure
+            ? error.message
+            : 'Nama belum tersimpan. Coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ubah nama'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('new-name'),
+            controller: _name,
+            enabled: !_busy,
+            autofocus: true,
+            maxLength: _nameLimit,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              labelText: 'Nama',
+              errorText: _error,
+              errorMaxLines: 3,
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          if (_busy)
+            const LinearProgressIndicator(semanticsLabel: 'Menyimpan nama'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _busy ? null : _save,
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
 }
 
 class _AccountCard extends StatelessWidget {

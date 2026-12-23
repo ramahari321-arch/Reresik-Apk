@@ -435,6 +435,68 @@ void main() {
     expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
   });
 
+  testWidgets('Peran admin baru muncul saat Profil dibuka', (tester) async {
+    final auth = _AdminAuth()..allowed = false;
+    final repository = _Reviews();
+    await _mount(tester, auth, repository);
+    await _tap(tester, find.text('Profil'));
+    expect(find.text('Admin'), findsNothing);
+
+    // The server granted the role after this account signed in.
+    auth.allowed = true;
+    auth.refreshed.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Verifikasi pembersihan'), findsNothing);
+  });
+
+  testWidgets('Pemeriksaan peran yang gagal tidak mengganggu Profil', (
+    tester,
+  ) async {
+    final auth = _AdminAuth()..allowed = false;
+    await _mount(tester, auth, _Reviews());
+    await _tap(tester, find.text('Profil'));
+    auth.refreshed.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsNothing);
+    expect(find.text('Coba cek akses admin'), findsNothing);
+    expect(find.text('Salin kode akun'), findsOneWidget);
+  });
+
+  testWidgets('Nama diubah dari Profil dan sapaan ikut berubah', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(
+      const ReresikUser(uid: 'member', email: 'a@example.test', name: 'Sinta'),
+    );
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(MyApp(auth: auth));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Profil'));
+    await _tap(tester, find.text('Ubah nama'));
+    final field = find.byKey(const ValueKey('new-name'));
+    await tester.enterText(field, '   ');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Isi nama.'), findsOneWidget);
+
+    auth.nameError = const AuthFailure('Tidak bisa terhubung. Coba lagi.');
+    await tester.enterText(field, ' Sinta Dewi ');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak bisa terhubung. Coba lagi.'), findsOneWidget);
+
+    auth.nameError = null;
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.text('Sinta Dewi'), findsOneWidget);
+    // Still on the same page, not thrown back to Beranda.
+    expect(find.text('Ubah nama'), findsOneWidget);
+    await _tap(tester, find.text('Beranda'));
+    expect(find.text('Sinta Dewi'), findsOneWidget);
+  });
+
   testWidgets('Lupa kata sandi mengirim tautan tanpa membocorkan akun', (
     tester,
   ) async {

@@ -18,6 +18,8 @@ abstract interface class AuthService {
   });
   Future<void> signOut();
 
+  Future<void> updateName(String name);
+
   /// Emails a reset link. Succeeds for unknown addresses too, so nobody can
   /// find out here who has an account.
   Future<void> sendPasswordReset(String email);
@@ -99,6 +101,14 @@ class FirebaseAuthService implements AuthService, AdminAuth {
 
   @override
   Future<void> signOut() => _translateErrors(_auth.signOut);
+
+  @override
+  Future<void> updateName(String name) => _translateErrors(() async {
+    final user = _auth.currentUser;
+    if (user == null) throw const AuthFailure('Masuk lagi, lalu coba ulang.');
+    // userChanges() announces the new name to every page.
+    await user.updateDisplayName(name);
+  });
 
   @override
   Future<void> sendPasswordReset(String email) => _translateErrors(() async {

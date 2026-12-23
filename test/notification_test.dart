@@ -349,6 +349,8 @@ void main() {
 
     await tester.tap(find.text('Profil').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Keluar'));
+    await tester.pump();
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
     expect(push.log.last, 'unregister member');

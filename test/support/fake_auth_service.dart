@@ -45,6 +45,14 @@ class FakeAuthService implements AuthService {
   @override
   Future<void> signOut() async => setUser(null);
 
+  Object? nameError;
+
+  @override
+  Future<void> updateName(String name) async {
+    if (nameError case final error?) throw error;
+    setUser(ReresikUser(uid: _user!.uid, email: _user!.email, name: name));
+  }
+
   final resets = <String>[];
   Object? resetError;
 
