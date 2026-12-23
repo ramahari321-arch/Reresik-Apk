@@ -1,8 +1,8 @@
 # Persiapan cloud Reresik
 
 Panduan menyiapkan Firebase dan Supabase agar aplikasi dapat dipakai di HP tanpa
-server laptop. **Belum ada satu pun langkah di sini yang sudah dijalankan.**
-Deploy, pemakaian cloud, `flutter run` di HP, dan build APK rilis masing-masing
+server laptop. Status 23 Desember 2026: rules, indeks, dan gateway sudah
+terpasang; akun uji, unggah foto di cloud, dan uji HP **belum**. Deploy ulang, pemakaian cloud, `flutter run` di HP, dan build APK rilis masing-masing
 memerlukan izin pemilik proyek. Angka batas gratis dicek 23 Desember 2026.
 
 | Bagian | Layanan | Paket |
@@ -84,7 +84,7 @@ daftar tersebut gagal dimuat.
 
 1. Buat proyek di paket **Free**, region dekat (misalnya Singapore). Catat
    **project ref**, yaitu 20 huruf di URL proyek.
-2. **Storage > New bucket**: nama `reresik-photos`, **Public bucket mati**,
+2. **Storage > New bucket**: nama `reresik-photo`, **Public bucket mati**,
    batas berkas 1 MB, tipe MIME `image/jpeg`. Jangan menambah policy untuk
    `anon` atau `authenticated`; hanya gateway yang boleh mengakses bucket.
 3. **Settings > API Keys**: buat secret key baru khusus gateway
@@ -103,7 +103,7 @@ $key = $sa.private_key.Replace("`r","").Replace("`n",'\n')
   "FIREBASE_PROJECT_ID=$($sa.project_id)"
   "FIREBASE_CLIENT_EMAIL=$($sa.client_email)"
   "FIREBASE_PRIVATE_KEY=`"$key`""
-  "RERESIK_PHOTO_BUCKET=reresik-photos"
+  "RERESIK_PHOTO_BUCKET=reresik-photo"
   "RERESIK_STORAGE_SECRET_KEY="
 ) | Set-Content "$d\photo.env" -Encoding ascii
 notepad "$d\photo.env"
@@ -205,11 +205,13 @@ dari dashboard. Periksa sehari sebelum presentasi.
 ## 6. Yang belum terbukti
 
 - Token dari proyek Firebase cloud asli.
-- CPU dan waktu mulai Edge Function di cloud. Bundle yang besar dapat
-  memperlambat permintaan pertama; aplikasi menunggu paling lama 20 detik.
-- Kunci `sb_secret_...` ke Storage. Gateway mengirimnya di header `apikey` dan
-  `Authorization`, sedangkan Supabase menganjurkan `apikey` saja. Bila unggah
-  gagal `503` padahal token diterima, periksa bagian ini dulu
+- CPU Edge Function saat memproses foto. Permintaan pertama setelah deploy
+  terukur 7 detik, berikutnya 0,1 sampai 3,4 detik, semuanya tanpa foto.
+  Aplikasi menunggu paling lama 20 detik.
+- Menulis foto ke Storage cloud. Membaca dengan kunci `sb_secret_...` sudah
+  diterima. Gateway mengirim kunci di header `apikey` dan `Authorization`,
+  sedangkan Supabase menganjurkan `apikey` saja. Bila unggah gagal `503`
+  padahal token diterima, periksa bagian ini dulu
   (`supabase/functions/photo/storage.mjs`).
 
 Sebelum rilis publik: bersihkan foto tanpa laporan, batasi kuota per akun, ganti
