@@ -1,11 +1,11 @@
 {
-    "name": "reresik",
-    "short_name": "reresik",
+    "name": "Reresik",
+    "short_name": "Reresik",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#217006",
+    "theme_color": "#217006",
+    "description": "Laporkan sampah dan bersihkan bareng warga.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -91,4 +91,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Lapor'), findsOneWidget);
   });
+
+  testWidgets('Sorotan hijau bergeser ke tab yang dipilih', (tester) async {
+    await _openApp(tester);
+    final pill = find.byKey(const ValueKey('navigation-highlight'));
+    double center() => tester.getCenter(pill).dx;
+    final start = center();
+    final target = tester.getCenter(find.text('Profil')).dx;
+    expect(start, closeTo(tester.getCenter(find.text('Beranda')).dx, 1));
+
+    await tester.tap(find.text('Profil'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(center(), greaterThan(start));
+    expect(center(), lessThan(target));
+    await tester.pumpAndSettle();
+    expect(center(), closeTo(target, 1));
+
+    // The + button has its own colour, so the pill fades out beneath it.
+    await tester.tap(find.byKey(const ValueKey('navigation-report-button')));
+    await tester.pumpAndSettle();
+    final fade = find.descendant(
+      of: pill,
+      matching: find.byType(AnimatedOpacity),
+    );
+    expect(tester.widget<AnimatedOpacity>(fade).opacity, 0);
+  });
+
+  testWidgets('Sorotan langsung pindah bila animasi HP dimatikan', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _openApp(tester);
+    await tester.tap(find.text('Peta'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('navigation-highlight'))).dx,
+      closeTo(tester.getCenter(find.text('Peta').last).dx, 1),
+    );
+  });
 }

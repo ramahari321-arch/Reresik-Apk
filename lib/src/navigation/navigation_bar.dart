@@ -50,25 +50,33 @@ class _ReresikNavigationBar extends StatelessWidget {
                       child: Semantics(
                         role: SemanticsRole.tabBar,
                         explicitChildNodes: true,
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 6),
-                            for (final section in _Section.values)
-                              Expanded(
-                                child: GuideTarget(
-                                  switch (section) {
-                                    _Section.report => 'nav-lapor',
-                                    _ => null,
-                                  },
-                                  child: _NavigationTab(
-                                    section: section,
-                                    selected: section == selected,
-                                    onTap: () => onSelected(section),
-                                  ),
-                                ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _highlight(context, constraints.maxWidth),
+                              Row(
+                                children: [
+                                  const SizedBox(width: 6),
+                                  for (final section in _Section.values)
+                                    Expanded(
+                                      child: GuideTarget(
+                                        switch (section) {
+                                          _Section.report => 'nav-lapor',
+                                          _ => null,
+                                        },
+                                        child: _NavigationTab(
+                                          section: section,
+                                          selected: section == selected,
+                                          onTap: () => onSelected(section),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(width: 6),
+                                ],
                               ),
-                            const SizedBox(width: 6),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -81,7 +89,39 @@ class _ReresikNavigationBar extends StatelessWidget {
       ),
     );
   }
+
+  /// Green pill that slides to the chosen tab. It fades under the + button,
+  /// which has its own colour.
+  Widget _highlight(BuildContext context, double width) {
+    final cell = (width - 12) / _Section.values.length;
+    final duration = _navigationDuration(context);
+    return AnimatedPositionedDirectional(
+      key: const ValueKey('navigation-highlight'),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      start: 6 + selected.index * cell + 2,
+      top: 6,
+      bottom: 6,
+      width: cell - 4,
+      child: AnimatedOpacity(
+        duration: duration,
+        opacity: selected == _Section.report ? 0 : 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: ReresikPalette.of(context).softGreen,
+            borderRadius: BorderRadius.circular(22),
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+/// Shared by the highlight and the labels, so they change together.
+Duration _navigationDuration(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : const Duration(milliseconds: 260);
 
 class _NavigationTab extends StatelessWidget {
   const _NavigationTab({
@@ -135,18 +175,21 @@ class _NavigationTab extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
         child: Material(
-          color: selected ? palette.softGreen : Colors.transparent,
-          borderRadius: shape,
+          type: MaterialType.transparency,
           child: InkWell(
             borderRadius: shape,
             onTap: onTap,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  selected ? section.selectedIcon : section.icon,
-                  color: color,
-                  size: 22,
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: color),
+                  duration: _navigationDuration(context),
+                  builder: (context, color, _) => Icon(
+                    selected ? section.selectedIcon : section.icon,
+                    color: color,
+                    size: 22,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 MediaQuery.withClampedTextScaling(

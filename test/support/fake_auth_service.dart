@@ -45,5 +45,14 @@ class FakeAuthService implements AuthService {
   @override
   Future<void> signOut() async => setUser(null);
 
+  final resets = <String>[];
+  Object? resetError;
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    if (resetError case final error?) throw error;
+    resets.add(email);
+  }
+
   Future<void> dispose() => _changes.close();
 }

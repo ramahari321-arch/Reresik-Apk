@@ -209,6 +209,16 @@ ThemeData reresikTheme(Brightness brightness) {
         side: BorderSide(color: palette.cardBorder),
       ),
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: palette.card,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        color: palette.text,
+      ),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),

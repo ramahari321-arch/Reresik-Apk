@@ -410,6 +410,11 @@ void main() {
     await tester.enterText(_login('Nama lengkap'), ' Sinta ');
     await tester.enterText(_login('Email'), 'sinta@example.test');
     await tester.enterText(_login('Kata sandi'), 'TestPass123');
+    await tester.enterText(_login('Ulangi kata sandi'), 'TestPass124');
+    await _tap(tester, find.widgetWithText(FilledButton, 'Daftar'));
+    expect(find.text('Kata sandi belum sama.'), findsOneWidget);
+    expect(auth.registerCalls, 0);
+    await tester.enterText(_login('Ulangi kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Daftar'));
     expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
 
@@ -428,6 +433,45 @@ void main() {
     await tester.enterText(_login('Kata sandi'), 'TestPass123');
     await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
     expect(find.byKey(const ValueKey('page-home')), findsOneWidget);
+  });
+
+  testWidgets('Lupa kata sandi mengirim tautan tanpa membocorkan akun', (
+    tester,
+  ) async {
+    final auth = FakeAuthService();
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(MyApp(auth: auth));
+    await tester.pumpAndSettle();
+    await tester.enterText(_login('Email'), 'sinta@example.test');
+    await _tap(tester, find.text('Lupa kata sandi?'));
+
+    final field = find.byKey(const ValueKey('reset-email'));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'sinta@example.test',
+    );
+    await tester.enterText(field, 'bukan email');
+    await tester.tap(find.text('Kirim tautan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Masukkan email yang valid.'), findsOneWidget);
+    expect(auth.resets, isEmpty);
+
+    auth.resetError = const AuthFailure('Tidak bisa terhubung. Coba lagi.');
+    await tester.enterText(field, ' sinta@example.test ');
+    await tester.tap(find.text('Kirim tautan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak bisa terhubung. Coba lagi.'), findsOneWidget);
+
+    auth.resetError = null;
+    await tester.tap(find.text('Kirim tautan'));
+    await tester.pumpAndSettle();
+    expect(auth.resets, ['sinta@example.test']);
+    expect(field, findsNothing);
+    expect(find.textContaining('Kalau email itu terdaftar'), findsOneWidget);
+
+    // Registering has nothing to reset.
+    await _tap(tester, find.text('Belum punya akun? Daftar'));
+    expect(find.text('Lupa kata sandi?'), findsNothing);
   });
 
   testWidgets('Tanpa konfigurasi Firebase, aplikasi menampilkan petunjuk', (

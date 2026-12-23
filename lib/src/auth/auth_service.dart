@@ -17,6 +17,10 @@ abstract interface class AuthService {
     required String password,
   });
   Future<void> signOut();
+
+  /// Emails a reset link. Succeeds for unknown addresses too, so nobody can
+  /// find out here who has an account.
+  Future<void> sendPasswordReset(String email);
 }
 
 abstract interface class AdminAuth {
@@ -95,6 +99,16 @@ class FirebaseAuthService implements AuthService, AdminAuth {
 
   @override
   Future<void> signOut() => _translateErrors(_auth.signOut);
+
+  @override
+  Future<void> sendPasswordReset(String email) => _translateErrors(() async {
+    await _auth.setLanguageCode('id');
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+    } on FirebaseAuthException catch (error) {
+      if (error.code != 'user-not-found') rethrow;
+    }
+  });
 
   Future<void> _translateErrors(Future<void> Function() action) async {
     try {

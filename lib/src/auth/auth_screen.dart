@@ -24,26 +24,44 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _repeat = TextEditingController();
   bool _registering = false;
   bool _busy = false;
   bool _hidePassword = true;
   String? _error;
+  bool _resetSent = false;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _repeat.dispose();
     super.dispose();
   }
 
   void _toggleMode() {
     _formKey.currentState!.reset();
     _password.clear();
+    _repeat.clear();
     setState(() {
       _error = null;
+      _resetSent = false;
       _hidePassword = true;
       _registering = !_registering;
+    });
+  }
+
+  Future<void> _forgotPassword() async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _ResetDialog(auth: widget.auth, email: _email.text.trim()),
+    );
+    if (sent != true || !mounted) return;
+    setState(() {
+      _error = null;
+      _resetSent = true;
     });
   }
 
@@ -53,6 +71,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _resetSent = false;
     });
     widget.onSubmittingChanged(true);
 
@@ -175,10 +194,7 @@ class _AuthScreenState extends State<AuthScreen> {
             enabled: !_busy,
             autofillHints: const [AutofillHints.email],
             keyboardType: TextInputType.emailAddress,
-            validator: (value) =>
-                RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value!.trim())
-                ? null
-                : 'Masukkan email yang valid.',
+            validator: _emailError,
           ),
           const SizedBox(height: 16),
           _LabeledField(
@@ -190,7 +206,7 @@ class _AuthScreenState extends State<AuthScreen> {
               _registering ? AutofillHints.newPassword : AutofillHints.password,
             ],
             obscure: _hidePassword,
-            onSubmitted: _submit,
+            onSubmitted: _registering ? null : _submit,
             trailing: IconButton(
               tooltip: _hidePassword
                   ? 'Tampilkan kata sandi'
@@ -213,6 +229,33 @@ class _AuthScreenState extends State<AuthScreen> {
               return null;
             },
           ),
+          if (_registering) ...[
+            const SizedBox(height: 16),
+            _LabeledField(
+              label: 'Ulangi kata sandi',
+              hint: 'Ketik sekali lagi',
+              controller: _repeat,
+              enabled: !_busy,
+              autofillHints: const [AutofillHints.newPassword],
+              obscure: _hidePassword,
+              onSubmitted: _submit,
+              validator: (value) =>
+                  value == _password.text ? null : 'Kata sandi belum sama.',
+            ),
+          ] else
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _busy ? null : _forgotPassword,
+                child: const Text('Lupa kata sandi?'),
+              ),
+            ),
+          if (_resetSent)
+            const NoticeBox(
+              'Kalau email itu terdaftar, tautan reset sudah dikirim. '
+              'Cek juga folder Spam.',
+              tone: NoticeTone.success,
+            ),
           if (_error case final error?) ...[
             const SizedBox(height: 16),
             Semantics(
@@ -223,7 +266,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 24),
+          SizedBox(height: _registering ? 24 : 8),
           FilledButton(
             style: largeButtonStyle,
             onPressed: _busy ? null : _submit,
@@ -258,6 +301,98 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ),
     ),
+  );
+}
+
+String? _emailError(String? value) =>
+    RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch((value ?? '').trim())
+    ? null
+    : 'Masukkan email yang valid.';
+
+/// Asks where to send the reset link. Pops `true` once it was requested.
+class _ResetDialog extends StatefulWidget {
+  const _ResetDialog({required this.auth, required this.email});
+
+  final AuthService auth;
+  final String email;
+
+  @override
+  State<_ResetDialog> createState() => _ResetDialogState();
+}
+
+class _ResetDialogState extends State<_ResetDialog> {
+  late final _email = TextEditingController(text: widget.email);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_busy) return;
+    final invalid = _emailError(_email.text);
+    setState(() {
+      _error = invalid;
+      _busy = invalid == null;
+    });
+    if (invalid != null) return;
+    try {
+      await widget.auth.sendPasswordReset(_email.text.trim());
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error is AuthFailure
+            ? error.message
+            : 'Permintaan tidak berhasil. Coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Lupa kata sandi'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          const Text('Kami kirim tautan untuk membuat kata sandi baru.'),
+          TextField(
+            key: const ValueKey('reset-email'),
+            controller: _email,
+            enabled: !_busy,
+            autofocus: true,
+            autocorrect: false,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            decoration: InputDecoration(
+              labelText: 'Email',
+              errorText: _error,
+              errorMaxLines: 3,
+            ),
+            onSubmitted: (_) => _send(),
+          ),
+          if (_busy)
+            const LinearProgressIndicator(semanticsLabel: 'Mengirim tautan'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _busy ? null : _send,
+        child: const Text('Kirim tautan'),
+      ),
+    ],
   );
 }
 
