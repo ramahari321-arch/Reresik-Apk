@@ -140,6 +140,10 @@ Future<void> _mount(
 ) async {
   addTearDown(auth.dispose);
   addTearDown(auth.tokens.close);
+  // Tall enough to build the whole review page at once.
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MyApp(
       auth: auth,

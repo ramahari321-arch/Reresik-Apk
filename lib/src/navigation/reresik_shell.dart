@@ -36,6 +36,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/theme.dart';
 import 'activity_view.dart';
+import '../ui/tab_strip.dart';
 
 part 'navigation_bar.dart';
 
@@ -568,8 +569,9 @@ class _ReresikShellState extends State<ReresikShell> {
           'aksi-tabs',
           child: ValueListenableBuilder(
             valueListenable: _summary,
-            builder: (context, summary, _) => ActivityTabs(
+            builder: (context, summary, _) => TabStrip<ActivityView>(
               views: views,
+              label: (view) => view.label,
               selected: view,
               badges: {
                 for (final (view, tally) in [

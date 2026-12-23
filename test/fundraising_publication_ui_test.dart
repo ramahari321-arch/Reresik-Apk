@@ -179,7 +179,7 @@ void main() {
       '50000',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Tanggal batas waktu (DD-MM-YYYY)'),
+      find.widgetWithText(TextFormField, 'Batas tanggal (DD-MM-YYYY)'),
       '01-01-2027',
     );
     await tester.enterText(
@@ -273,7 +273,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(listings.gets, [listing.id]);
       expect(
-        find.text('Simulasi; belum ada donasi atau pembayaran.'),
+        find.textContaining('Simulasi; belum ada donasi atau pembayaran.'),
         findsOneWidget,
       );
       expect(find.text('Target Rp50.000'), findsOneWidget);

@@ -166,6 +166,8 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.ensureVisible(find.text('Segarkan status donasi'));
+      await tester.pump();
       await tester.tap(find.text('Segarkan status donasi'));
       await tester.pumpAndSettle();
       expect(donations.gets, ['$_id/$_uid', '$_id/$_uid']);

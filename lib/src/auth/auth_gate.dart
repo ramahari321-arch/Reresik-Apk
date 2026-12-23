@@ -274,6 +274,7 @@ class _AuthGateState extends State<AuthGate> {
                     uid: user.uid,
                     reviews: reports as CleanupReviewRepository,
                     disbursements: widget.disbursements,
+                    intro: widget.intro,
                     isCurrent: isCurrent,
                     onClose: _closeAdmin,
                     onDenied: ({required bool reloadQueue}) =>

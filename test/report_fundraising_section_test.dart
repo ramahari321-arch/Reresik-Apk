@@ -72,7 +72,7 @@ Future<void> _fill(WidgetTester tester, {String cost = '50000'}) async {
     cost,
   );
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Tanggal batas waktu (DD-MM-YYYY)'),
+    find.widgetWithText(TextFormField, 'Batas tanggal (DD-MM-YYYY)'),
     '01-01-2027',
   );
   await tester.enterText(
@@ -126,7 +126,7 @@ void main() {
     expect(call.action.deadlineAt, DateTime.utc(2027, 1, 1, 3));
     expect(updated, same(saved));
     await _show(tester, repository, report: updated);
-    expect(find.text('Target: Rp50.000'), findsOneWidget);
+    expect(find.text('Target\nRp50.000'), findsOneWidget);
   });
 
   testWidgets('conflicting work party result hides campaign controls', (
@@ -153,7 +153,7 @@ void main() {
     await _show(tester, repository, report: saved);
     expect(find.text('Mulai galang dana'), findsNothing);
     expect(find.text('Simpan kampanye privat'), findsNothing);
-    expect(find.text('Galang dana privat'), findsNothing);
+    expect(find.text('Galang dana'), findsNothing);
   });
 
   testWidgets('persisted campaign shows summary without work party controls', (
@@ -165,13 +165,13 @@ void main() {
       report: _report(fundraisingAction: _campaign),
     );
 
-    expect(find.text('Galang dana privat'), findsOneWidget);
+    expect(find.text('Galang dana'), findsOneWidget);
     expect(
       find.text('Simulasi: belum menerima donasi atau pembayaran.'),
       findsOneWidget,
     );
-    expect(find.text('Target: Rp50.000'), findsOneWidget);
-    expect(find.text('Batas waktu: 1 Jan 2027, 10:00 WIB'), findsOneWidget);
+    expect(find.text('Target\nRp50.000'), findsOneWidget);
+    expect(find.text('Batas waktu\n1 Jan 2027, 10:00 WIB'), findsOneWidget);
     expect(find.text('Kantong: Rp50.000'), findsOneWidget);
     expect(find.text('Mulai galang dana'), findsNothing);
     expect(find.text('Simpan kampanye privat'), findsNothing);

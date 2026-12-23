@@ -6,6 +6,7 @@ import 'fundraising_listing.dart';
 import 'simulated_donation.dart';
 import '../ui/format.dart';
 import '../ui/components.dart';
+import '../ui/theme.dart';
 
 class FundraisingListingDetail extends StatefulWidget {
   const FundraisingListingDetail({
@@ -149,106 +150,207 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
     }
   }
 
+  static const _quickAmounts = [10000, 25000, 50000, 100000];
+
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: pagePadding(context),
-    children: [
-      Text(
-        'Ringkasan galang dana',
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      const Text('Simulasi; belum ada donasi atau pembayaran.'),
-      if (_loading) const LinearProgressIndicator(),
-      if (_failed) const Text('Ringkasan belum dapat dimuat.'),
-      if (!_loading && !_failed && _listing == null)
-        const Text('Kampanye tidak ditemukan.'),
-      if (_listing case final listing?) ...[
-        Text('Target ${formatRupiah(listing.targetRupiah)}'),
-        Text('Batas ${listing.deadline}'),
-        if (listing.progress case final progress?) ...[
-          Text(
-            'Donasi simulasi tercatat sejak fitur progres: ${formatRupiah(progress.totalRupiah)}',
+  Widget build(BuildContext context) {
+    final listing = _listing;
+    return ListView(
+      padding: pagePadding(context),
+      children: [
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Pill('Galang dana'),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Ringkasan galang dana',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        if (_loading)
+          const LinearProgressIndicator(semanticsLabel: 'Memuat kampanye'),
+        if (_failed)
+          const NoticeBox(
+            'Ringkasan belum dapat dimuat.',
+            icon: Icons.cloud_off_outlined,
           ),
-          Text(
-            '${progress.donorCount} akun berpartisipasi sejak fitur progres',
+        if (!_loading && !_failed && listing == null)
+          const NoticeBox('Kampanye tidak ditemukan.'),
+        if (listing != null) ...[
+          _buildProgress(listing),
+          NoticeBox(
+            'Simulasi; belum ada donasi atau pembayaran. Batas ${listing.deadline}.',
           ),
-          LinearProgressIndicator(
-            value: progress.displayFractionOf(listing.targetRupiah),
-          ),
-        ] else
-          const Text(
-            'Progres sejak fitur ini belum tersedia. Catatan lama belum dihitung.',
-          ),
-        if (widget.donations != null && widget.uid != null) ...[
-          if (_donationBusy) const LinearProgressIndicator(),
-          if (_donationMessage != null) Text(_donationMessage!),
-          if (_donation != null)
+          if (widget.donations != null && widget.uid != null)
+            _buildDonation(listing),
+        ],
+        TextButton(
+          onPressed: _loading ? null : _load,
+          child: const Text('Segarkan ringkasan'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProgress(FundraisingListing listing) {
+    final palette = ReresikPalette.of(context);
+    final muted = TextStyle(color: palette.mutedText, fontSize: 13);
+    final progress = listing.progress;
+    Widget stat(String value, String label) => Expanded(
+      child: MergeSemantics(
+        child: Column(
+          children: [
             Text(
-              'Simulasi Anda: ${formatRupiah(_donation!.amountRupiah)}. Tidak ada uang berpindah.',
+              value,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-          if (!_donationChecked && !_donationBusy)
-            OutlinedButton(
-              onPressed: _checkDonation,
-              child: const Text('Periksa status simulasi'),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: muted.copyWith(fontSize: 12),
             ),
-          if (_donationChecked &&
-              _donation == null &&
-              !_donationBusy &&
-              listing.deadlineAt.isAfter(DateTime.now())) ...[
-            TextField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText:
-                    'Nominal simulasi (Rp1–${formatRupiah(listing.targetRupiah)})',
-              ),
-            ),
-            if (_confirming) ...[
-              Text(
-                'Konfirmasi donasi simulasi ${formatRupiah(_previewAmount!)}. Tidak ada transfer, pembayaran, atau saldo nyata.',
-              ),
-              FilledButton(
-                onPressed: _confirm,
-                child: const Text('Konfirmasi donasi simulasi'),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _confirming = false),
-                child: const Text('Batal'),
-              ),
-            ] else
-              OutlinedButton(
-                onPressed: () {
-                  final amount = int.tryParse(_amount.text.trim());
-                  if (amount == null ||
-                      !validSimulatedDonationAmount(
-                        amount,
-                        listing.targetRupiah,
-                      )) {
-                    setState(
-                      () => _donationMessage =
-                          'Nominal atau kampanye tidak valid.',
-                    );
-                    return;
-                  }
-                  setState(() {
-                    _previewAmount = amount;
-                    _confirming = true;
-                    _donationMessage = null;
-                  });
-                },
-                child: const Text('Lanjut simulasi donasi'),
-              ),
           ],
-          OutlinedButton(
-            onPressed: _donationBusy ? null : _checkDonation,
-            child: const Text('Segarkan status donasi'),
+        ),
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (progress != null) ...[
+              Text('Tercatat (simulasi)', style: muted),
+              Text(
+                formatRupiah(progress.totalRupiah),
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.5,
+                ),
+              ),
+            ],
+            Text(
+              'Target ${formatRupiah(listing.targetRupiah)}',
+              style: progress == null
+                  ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)
+                  : muted,
+            ),
+            const SizedBox(height: 12),
+            if (progress == null)
+              Text(
+                'Progres sejak fitur ini belum tersedia. Catatan lama belum dihitung.',
+                style: muted,
+              )
+            else ...[
+              ThinProgress(progress.displayFractionOf(listing.targetRupiah)),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  stat(
+                    '${progress.totalRupiah * 100 ~/ listing.targetRupiah}%',
+                    'tercapai',
+                  ),
+                  stat('${progress.donorCount}', 'donatur'),
+                  stat(formatTimeLeft(listing.deadlineAt), 'batas waktu'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Dihitung sejak fitur progres tersedia.',
+                style: muted.copyWith(fontSize: 12),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDonation(FundraisingListing listing) => SectionCard(
+    icon: Icons.volunteer_activism_outlined,
+    title: 'Donasi simulasi',
+    children: [
+      if (_donationBusy)
+        const LinearProgressIndicator(semanticsLabel: 'Memeriksa donasi'),
+      if (_donationMessage case final message?)
+        NoticeBox(message, margin: EdgeInsets.zero),
+      if (_donation case final donation?)
+        NoticeBox(
+          'Simulasi Anda: ${formatRupiah(donation.amountRupiah)}. Tidak ada uang berpindah.',
+          tone: NoticeTone.success,
+          margin: EdgeInsets.zero,
+        ),
+      if (!_donationChecked && !_donationBusy)
+        OutlinedButton(
+          onPressed: _checkDonation,
+          child: const Text('Periksa status simulasi'),
+        ),
+      if (_donationChecked &&
+          _donation == null &&
+          !_donationBusy &&
+          listing.deadlineAt.isAfter(DateTime.now())) ...[
+        TextField(
+          controller: _amount,
+          enabled: !_confirming,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText:
+                'Nominal simulasi (Rp1–${formatRupiah(listing.targetRupiah)})',
+          ),
+        ),
+        if (_confirming) ...[
+          NoticeBox(
+            'Konfirmasi donasi simulasi ${formatRupiah(_previewAmount!)}. Tidak ada transfer, pembayaran, atau saldo nyata.',
+            margin: EdgeInsets.zero,
+          ),
+          FilledButton(
+            onPressed: _confirm,
+            child: const Text('Konfirmasi donasi simulasi'),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _confirming = false),
+            child: const Text('Batal'),
+          ),
+        ] else ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final amount in _quickAmounts)
+                if (amount <= listing.targetRupiah)
+                  FilterPill(
+                    label: formatRupiahShort(amount),
+                    selected: _amount.text == '$amount',
+                    onTap: () => setState(() => _amount.text = '$amount'),
+                  ),
+            ],
+          ),
+          FilledButton(
+            onPressed: () => _preview(listing),
+            child: const Text('Lanjut simulasi donasi'),
           ),
         ],
       ],
-      OutlinedButton(
-        onPressed: _loading ? null : _load,
-        child: const Text('Segarkan ringkasan'),
+      TextButton(
+        onPressed: _donationBusy ? null : _checkDonation,
+        child: const Text('Segarkan status donasi'),
       ),
     ],
   );
+
+  void _preview(FundraisingListing listing) {
+    final amount = int.tryParse(_amount.text.trim());
+    final valid =
+        amount != null &&
+        validSimulatedDonationAmount(amount, listing.targetRupiah);
+    setState(() {
+      _previewAmount = valid ? amount : null;
+      _confirming = valid;
+      _donationMessage = valid ? null : 'Nominal atau kampanye tidak valid.';
+    });
+  }
 }

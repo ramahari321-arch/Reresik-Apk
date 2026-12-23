@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'work_party_enrollment.dart';
 import 'work_party_listing.dart';
+import '../ui/components.dart';
 
 class ReportEnrollmentSection extends StatefulWidget {
   const ReportEnrollmentSection({
@@ -106,7 +107,8 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
     children: [
       if (_busy)
         const LinearProgressIndicator(
@@ -114,7 +116,7 @@ class _ReportEnrollmentSectionState extends State<ReportEnrollmentSection> {
         )
       else if (!_checked) ...[
         if (_message case final message?)
-          Semantics(liveRegion: true, child: Text(message)),
+          NoticeBox(message, margin: EdgeInsets.zero),
         OutlinedButton(
           onPressed: _check,
           child: const Text('Periksa pendaftaran di server'),

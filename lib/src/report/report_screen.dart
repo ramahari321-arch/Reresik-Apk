@@ -8,6 +8,8 @@ import 'report.dart';
 import 'report_location_map.dart';
 import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
+import '../ui/theme.dart';
+import 'waste_category_icon.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
@@ -326,36 +328,16 @@ class _ReportScreenState extends State<ReportScreen>
       primary: false,
       padding: pagePadding(context),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: widget.services == null
             ? [
-                const Text(
+                const NoticeBox(
                   'Penyimpanan laporan belum dikonfigurasi. Ikuti petunjuk di README.',
+                  icon: Icons.settings_outlined,
                 ),
               ]
             : submittedId != null
-            ? [
-                Semantics(
-                  liveRegion: true,
-                  child: const Text('Laporan berhasil dikirim.'),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton(
-                      onPressed: () => setState(() => _submittedId = null),
-                      child: const Text('Buat laporan baru'),
-                    ),
-                    if (onViewReport != null)
-                      OutlinedButton(
-                        onPressed: () => onViewReport(submittedId),
-                        child: const Text('Lihat laporan'),
-                      ),
-                  ],
-                ),
-              ]
+            ? [_sent(submittedId, onViewReport)]
             : review != null
             ? _buildReview(review)
             : _buildForm(),
@@ -363,121 +345,213 @@ class _ReportScreenState extends State<ReportScreen>
     );
   }
 
+  Widget _sent(String id, ValueChanged<String>? onViewReport) {
+    final palette = ReresikPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 32),
+        Center(
+          child: CircleAvatar(
+            radius: 48,
+            backgroundColor: palette.softGreen,
+            child: Icon(
+              Icons.check_circle_outline,
+              size: 48,
+              color: palette.onSoftGreen,
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Semantics(
+          liveRegion: true,
+          child: const Text(
+            'Laporan berhasil dikirim.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Terima kasih! Pantau statusnya di Aksi Saya, atau langsung mulai '
+          'kerja bakti dari laporan ini.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: palette.mutedText, height: 1.5),
+        ),
+        const SizedBox(height: 32),
+        if (onViewReport != null) ...[
+          FilledButton(
+            style: largeButtonStyle,
+            onPressed: () => onViewReport(id),
+            child: const Text('Lihat laporan'),
+          ),
+          const SizedBox(height: 8),
+        ],
+        TextButton(
+          style: largeButtonStyle,
+          onPressed: () => setState(() => _submittedId = null),
+          child: const Text('Buat laporan baru'),
+        ),
+      ],
+    );
+  }
+
   List<Widget> _buildForm() {
     final camera = _camera;
     final photo = _photo;
+    final detailsReady =
+        _category != null && _volume != null && _descriptionError == null;
     return [
-      Text('Foto sampah', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
-      if (camera != null) ...[
-        _preview(camera.preview()),
-        Wrap(
-          spacing: 12,
-          children: [
-            FilledButton(
-              onPressed: _cameraBusy ? null : _takePhoto,
-              child: const Text('Ambil foto'),
-            ),
-            TextButton(
-              onPressed: () => setState(_discardCamera),
-              child: const Text('Tutup kamera'),
-            ),
-          ],
-        ),
-      ] else ...[
-        if (photo != null) _photoPreview(photo),
-        GuideTarget(
-          'lapor-foto',
-          child: OutlinedButton(
-            onPressed: _openingCamera || _cameraBusy || _locating
-                ? null
-                : _openCamera,
-            child: Text(photo == null ? 'Buka kamera' : 'Ambil ulang foto'),
-          ),
-        ),
-        if (_cameraBusy) ...[
-          const LinearProgressIndicator(semanticsLabel: 'Menyiapkan foto'),
-          TextButton(
-            onPressed: () => setState(_discardCamera),
-            child: const Text('Tutup kamera'),
-          ),
-        ] else if (_openingCamera)
-          const Text(
-            'Tunggu kamera selesai ditutup. Jika dialog izin masih terbuka, selesaikan dialog itu.',
-          ),
-      ],
-      if (_cameraError case final error?) _errorText(error),
-      if (_validate && photo == null) _errorText('Ambil foto sampah.'),
-      const SizedBox(height: 16),
-      ..._buildLocation(camera),
-      const SizedBox(height: 16),
+      _StepCard(
+        number: 1,
+        title: 'Foto sampah',
+        done: photo != null && camera == null,
+        children: _buildPhoto(camera, photo),
+      ),
+      _StepCard(
+        number: 2,
+        title: 'Lokasi sampah',
+        done: _confirmedLocation,
+        children: _buildLocation(camera),
+      ),
       GuideTarget(
         'lapor-rincian',
-        child: DropdownButtonFormField<WasteCategory>(
-          initialValue: _category,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: 'Kategori',
-            errorText: _validate && _category == null
-                ? 'Pilih kategori sampah.'
-                : null,
-          ),
-          items: [
-            for (final category in WasteCategory.values)
-              DropdownMenuItem(value: category, child: Text(category.label)),
-          ],
-          onChanged: (value) => setState(() => _category = value),
+        child: _StepCard(
+          number: 3,
+          title: 'Rincian',
+          done: detailsReady,
+          children: _buildDetails(),
         ),
       ),
-      const SizedBox(height: 16),
-      DropdownButtonFormField<WasteVolume>(
-        initialValue: _volume,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: 'Volume',
-          errorText: _validate && _volume == null
-              ? 'Pilih volume sampah.'
-              : null,
-        ),
-        items: [
-          for (final volume in WasteVolume.values)
-            DropdownMenuItem(value: volume, child: Text(volume.label)),
-        ],
-        onChanged: (value) => setState(() => _volume = value),
-      ),
-      const SizedBox(height: 16),
-      TextField(
-        controller: _description,
-        decoration: InputDecoration(
-          labelText: 'Deskripsi',
-          errorText: _validate ? _descriptionError : null,
-        ),
-        minLines: 2,
-        maxLines: 5,
-        maxLength: reportDescriptionLimit,
-        onChanged: (_) {
-          if (_validate) setState(() {});
-        },
-      ),
-      const SizedBox(height: 16),
       if (_validate &&
-          (photo == null ||
-              !_confirmedLocation ||
-              _category == null ||
-              _volume == null ||
-              _descriptionError != null))
+          (photo == null || !_confirmedLocation || !detailsReady)) ...[
         _errorText('Lengkapi data laporan sebelum meninjau.'),
+        const SizedBox(height: 12),
+      ],
       GuideTarget(
         'lapor-tinjau',
         child: FilledButton(
+          style: largeButtonStyle,
           onPressed: _cameraBusy || camera != null || _locating
               ? null
               : _reviewReport,
           child: const Text('Tinjau laporan'),
         ),
       ),
+      const SizedBox(height: 12),
+      Text(
+        'Laporan hanya terlihat olehmu sampai aksinya dibagikan.',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: ReresikPalette.of(context).mutedText,
+          fontSize: 12.5,
+        ),
+      ),
     ];
   }
+
+  List<Widget> _buildPhoto(ReportCameraSession? camera, ReportPhoto? photo) => [
+    if (camera != null) ...[
+      _preview(camera.preview()),
+      FilledButton.icon(
+        onPressed: _cameraBusy ? null : _takePhoto,
+        icon: const Icon(Icons.camera, size: 20),
+        label: const Text('Ambil foto'),
+      ),
+      TextButton(
+        onPressed: () => setState(_discardCamera),
+        child: const Text('Tutup kamera'),
+      ),
+    ] else ...[
+      if (photo != null)
+        _photoPreview(photo)
+      else
+        Text(
+          'Foto langsung dari lokasi, bukan dari galeri.',
+          style: TextStyle(color: ReresikPalette.of(context).mutedText),
+        ),
+      GuideTarget(
+        'lapor-foto',
+        child: OutlinedButton.icon(
+          onPressed: _openingCamera || _cameraBusy || _locating
+              ? null
+              : _openCamera,
+          icon: const Icon(Icons.photo_camera_outlined, size: 20),
+          label: Text(photo == null ? 'Buka kamera' : 'Ambil ulang foto'),
+        ),
+      ),
+      if (_cameraBusy) ...[
+        const LinearProgressIndicator(semanticsLabel: 'Menyiapkan foto'),
+        TextButton(
+          onPressed: () => setState(_discardCamera),
+          child: const Text('Tutup kamera'),
+        ),
+      ] else if (_openingCamera)
+        const Text(
+          'Tunggu kamera selesai ditutup. Jika dialog izin masih terbuka, selesaikan dialog itu.',
+        ),
+    ],
+    if (_cameraError case final error?) _errorText(error),
+    if (_validate && photo == null) _errorText('Ambil foto sampah.'),
+  ];
+
+  List<Widget> _buildDetails() => [
+    const Text('Kategori', style: TextStyle(fontWeight: FontWeight.w500)),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final category in WasteCategory.values)
+          FilterPill(
+            key: ValueKey(category),
+            label: category.label,
+            icon: wasteCategoryIcon(category.label),
+            selected: category == _category,
+            onTap: () => setState(() => _category = category),
+          ),
+      ],
+    ),
+    if (_validate && _category == null) _errorText('Pilih kategori sampah.'),
+    const SizedBox(height: 2),
+    const Text(
+      'Perkiraan volume',
+      style: TextStyle(fontWeight: FontWeight.w500),
+    ),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (volume, hint) in const [
+          (WasteVolume.small, '± 1 kantong'),
+          (WasteVolume.medium, '± 1 gerobak'),
+          (WasteVolume.large, '± 1 truk'),
+        ])
+          FilterPill(
+            key: ValueKey(volume),
+            label: volume.label,
+            hint: hint,
+            selected: volume == _volume,
+            onTap: () => setState(() => _volume = volume),
+          ),
+      ],
+    ),
+    if (_validate && _volume == null) _errorText('Pilih volume sampah.'),
+    const SizedBox(height: 2),
+    TextField(
+      controller: _description,
+      decoration: InputDecoration(
+        labelText: 'Deskripsi',
+        hintText: 'Contoh: tumpukan plastik di tepi jalan',
+        fillColor: ReresikPalette.of(context).field,
+        errorText: _validate ? _descriptionError : null,
+      ),
+      minLines: 2,
+      maxLines: 5,
+      maxLength: reportDescriptionLimit,
+      // Also marks the step as done.
+      onChanged: (_) => setState(() {}),
+    ),
+  ];
 
   List<Widget> _buildLocation(ReportCameraSession? camera) {
     final gps = _gpsFix;
@@ -487,12 +561,12 @@ class _ReportScreenState extends State<ReportScreen>
     final anchor = gps == null ? null : LatLng(gps.latitude, gps.longitude);
     final plottable = anchor != null && isReportPointPlottable(anchor);
     return [
-      Text('Lokasi sampah', style: Theme.of(context).textTheme.titleMedium),
       GuideTarget(
         'lapor-lokasi',
-        child: OutlinedButton(
+        child: OutlinedButton.icon(
           onPressed: busy ? null : _locate,
-          child: Text(
+          icon: const Icon(Icons.my_location, size: 20),
+          label: Text(
             gps == null ? 'Ambil lokasi GPS' : 'Ambil ulang lokasi GPS',
           ),
         ),
@@ -501,19 +575,16 @@ class _ReportScreenState extends State<ReportScreen>
         const LinearProgressIndicator(semanticsLabel: 'Mengambil lokasi'),
       if (_locationError case final error?) _errorText(error),
       if (location != null && point != null) ...[
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _confirmedLocation
-                ? 'Lokasi dikonfirmasi'
-                : 'Lokasi belum dikonfirmasi',
-          ),
+        NoticeBox(
+          _confirmedLocation
+              ? 'Lokasi dikonfirmasi'
+              : 'Lokasi belum dikonfirmasi',
+          tone: _confirmedLocation ? NoticeTone.success : NoticeTone.warning,
+          margin: EdgeInsets.zero,
         ),
         _coordinates(location),
-        const SizedBox(height: 8),
         if (plottable) ...[
           const Text('Batas penyesuaian titik 100 m dari GPS'),
-          const SizedBox(height: 4),
           ReportLocationMap(
             anchor: anchor,
             point: point,
@@ -525,7 +596,6 @@ class _ReportScreenState extends State<ReportScreen>
           ),
         if (_correctionWarning case final warning?) _errorText(warning),
         if (_editingLocation) ...[
-          const SizedBox(height: 8),
           const Text('Seret pin atau geser titik 5 m dengan tombol arah.'),
           Wrap(
             spacing: 8,
@@ -547,7 +617,8 @@ class _ReportScreenState extends State<ReportScreen>
             ],
           ),
         ],
-        Wrap(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
             if (!_confirmedLocation)
@@ -596,42 +667,58 @@ class _ReportScreenState extends State<ReportScreen>
 
   List<Widget> _buildReview(ReportDraft draft) => [
     Text('Tinjau laporan', style: Theme.of(context).textTheme.titleLarge),
-    const Text('Periksa foto, koordinat, dan rincian sebelum mengirim.'),
-    const SizedBox(height: 12),
-    _photoPreview(draft.photo),
     Text(
-      'Sumber lokasi: ${_offsetFromGps == 0 ? 'GPS asli' : 'Titik disesuaikan'}',
+      'Periksa foto, koordinat, dan rincian sebelum mengirim.',
+      style: TextStyle(color: ReresikPalette.of(context).mutedText),
     ),
-    if (_offsetFromGps > 0)
-      Text('Jarak dari GPS: ${_offsetFromGps.toStringAsFixed(1)} m'),
-    _coordinates(draft.location),
-    const SizedBox(height: 12),
-    Text('Kategori: ${draft.category.label}'),
-    Text('Volume: ${draft.volume.label}'),
-    Text('Deskripsi: ${draft.description}'),
     const SizedBox(height: 16),
-    if (_submitError case final error?) _errorText(error),
-    if (_submitting)
-      const LinearProgressIndicator(semanticsLabel: 'Mengirim laporan'),
-    Wrap(
-      spacing: 12,
-      children: [
-        FilledButton(
-          onPressed: _submitting ? null : () => _submit(draft),
-          child: Text(
-            _submitError == null ? 'Kirim laporan' : 'Coba kirim lagi',
-          ),
+    _photoPreview(draft.photo),
+    const SizedBox(height: 12),
+    InfoCard(
+      rows: [
+        InfoRow(
+          wasteCategoryIcon(draft.category.label),
+          'Kategori',
+          draft.category.label,
         ),
-        if (!_submitUncertain && !_submitting)
-          OutlinedButton(
-            onPressed: () => setState(() {
-              _review = null;
-              _submitError = null;
-            }),
-            child: const Text('Ubah laporan'),
+        InfoRow(Icons.inventory_2_outlined, 'Volume', draft.volume.label),
+        InfoRow(Icons.notes, 'Deskripsi', draft.description),
+        InfoRow(
+          Icons.location_on_outlined,
+          'Sumber lokasi',
+          _offsetFromGps == 0 ? 'GPS asli' : 'Titik disesuaikan',
+        ),
+        if (_offsetFromGps > 0)
+          InfoRow(
+            Icons.straighten,
+            'Jarak dari GPS',
+            '${_offsetFromGps.toStringAsFixed(1)} m',
           ),
       ],
+      footer: _coordinates(draft.location),
     ),
+    if (_submitError case final error?)
+      NoticeBox(error, tone: NoticeTone.danger),
+    if (_submitting) ...[
+      const LinearProgressIndicator(semanticsLabel: 'Mengirim laporan'),
+      const SizedBox(height: 12),
+    ],
+    FilledButton(
+      style: largeButtonStyle,
+      onPressed: _submitting ? null : () => _submit(draft),
+      child: Text(_submitError == null ? 'Kirim laporan' : 'Coba kirim lagi'),
+    ),
+    if (!_submitUncertain && !_submitting) ...[
+      const SizedBox(height: 8),
+      OutlinedButton(
+        style: largeButtonStyle,
+        onPressed: () => setState(() {
+          _review = null;
+          _submitError = null;
+        }),
+        child: const Text('Ubah laporan'),
+      ),
+    ],
   ];
 
   Widget _preview(Widget content) => SizedBox(
@@ -640,17 +727,31 @@ class _ReportScreenState extends State<ReportScreen>
     child: Center(child: content),
   );
 
-  Widget _photoPreview(ReportPhoto photo) => _preview(
-    Image.memory(photo.jpeg, semanticLabel: 'Pratinjau foto sampah'),
+  Widget _photoPreview(ReportPhoto photo) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: Image.memory(
+      photo.jpeg,
+      height: 220,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      semanticLabel: 'Pratinjau foto sampah',
+    ),
   );
 
-  Widget _coordinates(ReportLocation location) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Lintang: ${location.latitude.toStringAsFixed(6)}'),
-      Text('Bujur: ${location.longitude.toStringAsFixed(6)}'),
-      ...reportGpsAccuracy(location),
-    ],
+  Widget _coordinates(ReportLocation location) => DefaultTextStyle.merge(
+    style: TextStyle(
+      color: ReresikPalette.of(context).mutedText,
+      fontSize: 13,
+      height: 1.4,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Lintang: ${location.latitude.toStringAsFixed(6)}'),
+        Text('Bujur: ${location.longitude.toStringAsFixed(6)}'),
+        ...reportGpsAccuracy(location),
+      ],
+    ),
   );
 
   Widget _errorText(String message) => Semantics(
@@ -660,4 +761,73 @@ class _ReportScreenState extends State<ReportScreen>
       style: TextStyle(color: Theme.of(context).colorScheme.error),
     ),
   );
+}
+
+/// One numbered part of the form.
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.number,
+    required this.title,
+    required this.done,
+    required this.children,
+  });
+
+  final int number;
+  final String title;
+  final bool done;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: done ? palette.primary : palette.field,
+                  child: done
+                      ? Icon(
+                          Icons.check,
+                          size: 16,
+                          color: palette.onPrimary,
+                          semanticLabel: 'Selesai',
+                        )
+                      : Text(
+                          '$number',
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
 }

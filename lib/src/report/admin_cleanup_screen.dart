@@ -11,6 +11,12 @@ import 'decode_report_photo.dart';
 import 'report.dart';
 import 'report_photo_client.dart';
 import '../ui/components.dart';
+import '../onboarding/feature_guide.dart';
+import '../onboarding/intro_setting.dart';
+import '../ui/format.dart';
+import '../ui/tab_strip.dart';
+import '../ui/theme.dart';
+import 'waste_category_icon.dart';
 
 class AdminCleanupScreen extends StatefulWidget {
   const AdminCleanupScreen({
@@ -18,6 +24,7 @@ class AdminCleanupScreen extends StatefulWidget {
     required this.uid,
     required this.reviews,
     this.disbursements,
+    this.intro,
     required this.isCurrent,
     required this.onClose,
     required this.onDenied,
@@ -28,6 +35,7 @@ class AdminCleanupScreen extends StatefulWidget {
   final String uid;
   final CleanupReviewRepository reviews;
   final SimulatedDisbursementRepository? disbursements;
+  final IntroSetting? intro;
   final bool Function() isCurrent;
   final VoidCallback onClose;
   final void Function({required bool reloadQueue}) onDenied;
@@ -50,6 +58,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
   ui.Image? _after;
   bool _busy = false;
   bool _confirm = false;
+  final _guide = GlobalKey<FeatureGuideState>();
   bool _showDisbursement = false;
   String? _selectedDisbursementId;
   String? _error;
@@ -265,141 +274,231 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
     if (_current && _selected == null) await _loadQueue(reset: true);
   }
 
+  bool get _canGoBack => _intent == null && (_selected == null || !_busy);
+
+  void _back() {
+    if (!_canGoBack) return;
+    _selected == null ? widget.onClose() : _backToQueue();
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _current && _intent == null) widget.onClose();
-    },
-    child: Scaffold(
-      appBar: AppBar(
-        title: const HeaderTitle(
-          'Verifikasi pembersihan',
-          subtitle: 'Admin · khusus pengelola',
-        ),
-        leading: IconButton(
-          tooltip: 'Kembali',
-          icon: const BackButtonIcon(),
-          onPressed: _intent != null
-              ? null
-              : _selected == null
-              ? widget.onClose
-              : _busy
-              ? null
-              : _backToQueue,
+  Widget build(BuildContext context) {
+    final selected = _selected;
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || (_guide.currentState?.dismiss() ?? false)) return;
+        if (_current) _back();
+      },
+      child: FeatureGuide(
+        key: _guide,
+        setting: widget.intro,
+        guide: selected == null && !_showDisbursement ? 'admin' : null,
+        child: Scaffold(
+          appBar: AppBar(
+            title: HeaderTitle(
+              selected == null ? 'Verifikasi pembersihan' : 'Tinjau bukti',
+              subtitle: 'Admin · khusus pengelola',
+            ),
+            leading: IconButton(
+              tooltip: 'Kembali',
+              icon: const BackButtonIcon(),
+              onPressed: _canGoBack ? _back : null,
+            ),
+            actions: [
+              if (selected == null && !_showDisbursement)
+                IconButton(
+                  tooltip: 'Muat ulang antrean',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _busy ? null : () => _loadQueue(reset: true),
+                ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (selected == null && widget.disbursements != null)
+                  GuideTarget(
+                    'admin-tabs',
+                    child: TabStrip<bool>(
+                      views: const [false, true],
+                      label: (payout) => payout ? 'Pencairan' : 'Antrean',
+                      badges: {
+                        if (_items.isNotEmpty)
+                          false: '${_items.length}${_next == null ? '' : '+'}',
+                      },
+                      selected: _showDisbursement,
+                      onSelected: (payout) =>
+                          setState(() => _showDisbursement = payout),
+                    ),
+                  ),
+                if (_busy)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Memproses verifikasi',
+                  ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      if (_error case final error?)
+                        NoticeBox(error, tone: NoticeTone.danger),
+                      if (_notice case final notice?) NoticeBox(notice),
+                      if (selected != null)
+                        ..._detail(context, selected)
+                      else if (_showDisbursement &&
+                          widget.disbursements != null)
+                        ..._payout(widget.disbursements!)
+                      else
+                        ..._queue(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_error case final error?)
-              Semantics(liveRegion: true, child: Text(error)),
-            if (_notice case final notice?)
-              Semantics(liveRegion: true, child: Text(notice)),
-            if (widget.disbursements != null)
-              OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(
-                        () => _showDisbursement = !_showDisbursement,
-                      ),
-                child: const Text('Pencairan simulasi kampanye'),
-              ),
-            if (_showDisbursement && widget.disbursements != null) ...[
-              const Text(
-                'Masukkan ID laporan kampanye yang bukti pembersihannya telah disetujui.',
-              ),
-              TextField(
-                controller: _disbursementReport,
-                decoration: const InputDecoration(
-                  labelText: 'ID laporan kampanye',
-                ),
-                onSubmitted: (value) =>
-                    setState(() => _selectedDisbursementId = value.trim()),
-              ),
-              OutlinedButton(
-                onPressed: () => setState(
-                  () =>
-                      _selectedDisbursementId = _disbursementReport.text.trim(),
-                ),
-                child: const Text('Buka kampanye untuk pencairan simulasi'),
-              ),
-              if (_selectedDisbursementId case final id? when id.isNotEmpty)
-                SimulatedDisbursementSection(
-                  key: ValueKey(id),
-                  reportId: id,
-                  repository: widget.disbursements!,
-                  adminUid: widget.uid,
-                ),
-            ],
-            if (_selected case final item?)
-              ..._detail(context, item)
-            else ...[
-              OutlinedButton(
-                onPressed: _busy ? null : () => _loadQueue(reset: true),
-                child: const Text('Muat ulang antrean'),
-              ),
-              if (!_busy && _items.isEmpty && _error == null)
-                const Text('Tidak ada bukti menunggu verifikasi.'),
-              for (final item in _items.values)
-                CardTile(
-                  icon: Icons.fact_check_outlined,
-                  title: '${item.report.category} · ${item.report.volume}',
-                  subtitle:
-                      '${item.report.fundraisingAction != null ? 'Kampanye dana simulasi · ' : 'Kerja bakti · '}${formatReportDate(item.report.cleanupEvidence!.submittedAt)}',
-                  onTap: _busy ? null : () => _open(item),
-                ),
-              if (_next != null)
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _loadQueue(reset: false),
-                  child: const Text('Muat lebih banyak'),
-                ),
-            ],
-          ],
+    );
+  }
+
+  List<Widget> _queue() => [
+    if (!_busy && _items.isEmpty && _error == null)
+      const EmptyState(
+        icon: Icons.check_circle_outline,
+        title: 'Antrean kosong',
+        text: 'Tidak ada bukti menunggu verifikasi.',
+      ),
+    for (final (index, item) in _items.values.indexed)
+      GuideTarget(
+        index == 0 ? 'admin-card' : null,
+        key: ValueKey(item.report.id),
+        child: CardTile(
+          icon: wasteCategoryIcon(item.report.category),
+          title: '${item.report.category} · ${item.report.volume}',
+          subtitle:
+              '${item.report.fundraisingAction != null ? 'Kampanye dana simulasi · ' : 'Kerja bakti · '}${formatRelative(item.report.cleanupEvidence!.submittedAt)} · ${item.report.cleanupEvidence!.distanceMeters.toStringAsFixed(0)} m',
+          onTap: _busy ? null : () => _open(item),
         ),
       ),
+    if (_next != null)
+      OutlinedButton(
+        onPressed: _busy ? null : () => _loadQueue(reset: false),
+        child: const Text('Muat lebih banyak'),
+      ),
+  ];
+
+  List<Widget> _payout(SimulatedDisbursementRepository repository) => [
+    const NoticeBox(
+      'Masukkan ID laporan kampanye yang bukti pembersihannya telah disetujui. '
+      'Pemilik laporan bisa menyalinnya dari halaman detail.',
     ),
-  );
+    TextField(
+      controller: _disbursementReport,
+      decoration: const InputDecoration(labelText: 'ID laporan kampanye'),
+      onSubmitted: (value) =>
+          setState(() => _selectedDisbursementId = value.trim()),
+    ),
+    const SizedBox(height: 12),
+    FilledButton(
+      onPressed: () => setState(
+        () => _selectedDisbursementId = _disbursementReport.text.trim(),
+      ),
+      child: const Text('Buka kampanye'),
+    ),
+    const SizedBox(height: 16),
+    if (_selectedDisbursementId case final id? when id.isNotEmpty)
+      SimulatedDisbursementSection(
+        key: ValueKey(id),
+        reportId: id,
+        repository: repository,
+        adminUid: widget.uid,
+      ),
+  ];
+
+  static const _quickNotes = [
+    'Foto kurang jelas.',
+    'Sudut foto berbeda.',
+    'Masih ada sampah tersisa.',
+  ];
 
   List<Widget> _detail(BuildContext context, PendingCleanup item) {
     final evidence = item.report.cleanupEvidence!;
+    final own = item.ownerUid == widget.uid;
     return [
       Text(
         '${item.report.category} · ${item.report.volume}',
         style: Theme.of(context).textTheme.titleLarge,
       ),
-      Text(item.report.description),
-      if (item.report.fundraisingAction != null)
-        const Text(
-          'Bukti kampanye dana simulasi. Persetujuan bukti bukan pencairan dana.',
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 220,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _photo('Foto sebelum', 'Sebelum', _before),
+            _photo('Foto sesudah', 'Sesudah', _after),
+          ],
         ),
-      Text('Bukti dikirim: ${formatReportDate(evidence.submittedAt)}'),
-      Text(
-        'Jarak menurut perangkat: ${evidence.distanceMeters.toStringAsFixed(1)} m',
       ),
-      Text(
-        'Akurasi GPS menurut perangkat: ±${evidence.accuracyMeters.toStringAsFixed(1)} m',
-      ),
-      if (evidence.distanceMeters > cleanupEvidenceSuitableDistance)
-        const Text('Jarak di luar batas (>50 m).'),
-      _photo('Foto sebelum', _before),
-      _photo('Foto sesudah', _after),
-      if (!_busy &&
-          !_photosReady &&
-          _intent == null &&
-          item.ownerUid != widget.uid) ...[
+      const SizedBox(height: 12),
+      if (!_busy && !_photosReady && _intent == null && !own) ...[
         if (_before == null)
-          const Text('Mengirim ulang bukti tidak mengganti foto sebelum.'),
+          const NoticeBox('Mengirim ulang bukti tidak mengganti foto sebelum.'),
         OutlinedButton(
           onPressed: _retryPhotos,
           child: const Text('Coba muat foto lagi'),
         ),
+        const SizedBox(height: 12),
       ],
-      if (item.ownerUid == widget.uid)
-        const Text('Admin tidak dapat menilai laporan sendiri.')
-      else if (_intent case final intent?) ...[
+      InfoCard(
+        rows: [
+          InfoRow(Icons.notes, 'Laporan', item.report.description),
+          InfoRow(
+            Icons.schedule,
+            'Bukti dikirim',
+            formatReportDate(evidence.submittedAt),
+          ),
+          InfoRow(
+            Icons.straighten,
+            'Jarak menurut perangkat',
+            '${evidence.distanceMeters.toStringAsFixed(1)} m',
+          ),
+          InfoRow(
+            Icons.gps_fixed,
+            'Akurasi GPS menurut perangkat',
+            '±${evidence.accuracyMeters.toStringAsFixed(1)} m',
+          ),
+        ],
+      ),
+      if (evidence.distanceMeters > cleanupEvidenceSuitableDistance)
+        const NoticeBox(
+          'Jarak di luar batas (>50 m).',
+          tone: NoticeTone.warning,
+        ),
+      if (item.report.fundraisingAction != null)
+        const NoticeBox(
+          'Bukti kampanye dana simulasi. Persetujuan bukti bukan pencairan dana.',
+        ),
+      if (own)
+        const NoticeBox(
+          'Admin tidak dapat menilai laporan sendiri.',
+          tone: NoticeTone.warning,
+        )
+      else
+        SectionCard(
+          icon: Icons.gavel_outlined,
+          title: 'Keputusan',
+          children: _decision(context),
+        ),
+    ];
+  }
+
+  List<Widget> _decision(BuildContext context) {
+    if (_intent case final intent?) {
+      return [
         Text(
           intent.decision == CleanupDecision.approved
               ? 'Keputusan: Setujui'
@@ -410,53 +509,94 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
             onPressed: _decide,
             child: const Text('Coba ulang keputusan'),
           ),
-      ] else ...[
-        if (_confirm) ...[
-          const Text('Konfirmasi persetujuan bukti ini?'),
-          FilledButton(
-            onPressed: !_busy && _photosReady
-                ? () => _decide(CleanupDecision.approved)
-                : null,
-            child: const Text('Konfirmasi persetujuan'),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _confirm = false),
-            child: const Text('Batal'),
-          ),
-        ] else ...[
-          FilledButton(
-            onPressed: !_busy && _photosReady
-                ? () => setState(() => _confirm = true)
-                : null,
-            child: const Text('Setujui'),
-          ),
-          TextField(
-            controller: _note,
-            enabled: !_busy,
-            decoration: const InputDecoration(labelText: 'Catatan penolakan'),
-            maxLines: 3,
-          ),
-          OutlinedButton(
-            onPressed: _busy ? null : () => _decide(CleanupDecision.rejected),
-            child: const Text('Tolak'),
-          ),
+      ];
+    }
+    if (_confirm) {
+      return [
+        const Text(
+          'Konfirmasi persetujuan bukti ini? Laporan akan ditandai Selesai.',
+        ),
+        FilledButton(
+          onPressed: !_busy && _photosReady
+              ? () => _decide(CleanupDecision.approved)
+              : null,
+          child: const Text('Konfirmasi persetujuan'),
+        ),
+        TextButton(
+          onPressed: () => setState(() => _confirm = false),
+          child: const Text('Batal'),
+        ),
+      ];
+    }
+    final danger = ReresikPalette.of(context).onSoftRed;
+    return [
+      FilledButton(
+        onPressed: !_busy && _photosReady
+            ? () => setState(() => _confirm = true)
+            : null,
+        child: const Text('Setujui'),
+      ),
+      const SizedBox(height: 2),
+      const Text('Atau tolak dengan catatan untuk pelapor:'),
+      TextField(
+        controller: _note,
+        enabled: !_busy,
+        decoration: const InputDecoration(labelText: 'Catatan penolakan'),
+        minLines: 1,
+        maxLines: 3,
+        onChanged: (_) => setState(() {}),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final note in _quickNotes)
+            FilterPill(
+              label: note,
+              selected: _note.text == note,
+              onTap: () {
+                if (!_busy) setState(() => _note.text = note);
+              },
+            ),
         ],
-      ],
+      ),
+      OutlinedButton(
+        style: OutlinedButton.styleFrom(foregroundColor: danger),
+        onPressed: _busy ? null : () => _decide(CleanupDecision.rejected),
+        child: const Text('Tolak'),
+      ),
     ];
   }
 
-  Widget _photo(String label, ui.Image? image) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label),
-      if (image != null)
-        Semantics(
-          image: true,
-          label: label,
-          child: RawImage(image: image, height: 200, fit: BoxFit.contain),
-        )
-      else if (!_busy)
-        const Text('Foto belum tersedia.'),
-    ],
+  Widget _photo(String label, String caption, ui.Image? image) => Expanded(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: ColoredBox(
+        color: ReresikPalette.of(context).field,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (image != null)
+              Semantics(
+                image: true,
+                label: label,
+                child: RawImage(image: image, fit: BoxFit.cover),
+              )
+            else if (!_busy)
+              const Center(
+                child: Text(
+                  'Foto belum tersedia.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: ExcludeSemantics(child: PhotoCaption(caption)),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

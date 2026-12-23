@@ -5,6 +5,7 @@ import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/theme.dart';
+import 'waste_category_icon.dart';
 
 enum _Order {
   newest('Terbaru'),
@@ -294,7 +295,7 @@ class _ReportRow extends StatelessWidget {
           child: Row(
             children: [
               // Private photos stay off lists: each one is a full download.
-              IconTile(_categoryIcon(report.category), size: 56),
+              IconTile(wasteCategoryIcon(report.category), size: 56),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -338,12 +339,4 @@ class _ReportRow extends StatelessWidget {
       ),
     );
   }
-
-  static IconData _categoryIcon(String category) => switch (category) {
-    'Organik' => Icons.eco_outlined,
-    'Plastik' => Icons.shopping_bag_outlined,
-    'Puing Bangunan' => Icons.construction_outlined,
-    'Berbahaya' => Icons.warning_amber_outlined,
-    _ => Icons.delete_outline,
-  };
 }

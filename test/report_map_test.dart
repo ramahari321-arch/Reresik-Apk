@@ -84,7 +84,7 @@ void main() {
     await tester.tap(_tab('Peta'));
     await tester.pump();
     expect(find.text('Peta laporan saya'), findsOneWidget);
-    expect(find.textContaining('Latar peta butuh internet'), findsOneWidget);
+    expect(find.textContaining('latar butuh internet'), findsOneWidget);
     await tester.tap(_tab('Peta'));
     await tester.pump();
     await tester.tap(_tab('Profil'));
@@ -111,13 +111,7 @@ void main() {
         ..onList = (_, _) async => ReportPage([report]);
       await _open(tester, repository);
       await _tap(tester, _tab('Peta'));
-      final mapScrollView = find.ancestor(
-        of: _map,
-        matching: find.byType(SingleChildScrollView),
-      );
-      final routeController = PrimaryScrollController.of(
-        tester.element(mapScrollView),
-      );
+      final routeController = PrimaryScrollController.of(tester.element(_map));
 
       await _tap(tester, _pin(1));
       expect(find.widgetWithText(AppBar, 'Detail laporan'), findsOneWidget);
@@ -210,7 +204,7 @@ void main() {
 
     repository.onList = (_, _) async =>
         ReportPage([_report(62)], next: cursor1);
-    await _tap(tester, find.text('Segarkan'));
+    await _tap(tester, find.byTooltip('Segarkan'));
     expect(repository.listCalls.last, (uid: 'member', after: null));
     expect(_pin(62), findsOneWidget);
     expect(_pin(61), findsNothing);
@@ -252,7 +246,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(_empty), findsNothing);
-    expect(find.text('Segarkan'), findsNothing);
+    expect(find.byTooltip('Segarkan'), findsNothing);
   });
 
   testWidgets('Peta keeps pins after refresh and load-more failure', (
@@ -275,7 +269,7 @@ void main() {
     expect(_pin(2), findsOneWidget);
 
     repository.onList = (_, _) async => throw StateError('offline');
-    await _tap(tester, find.text('Segarkan'));
+    await _tap(tester, find.byTooltip('Segarkan'));
     expect(find.text('Peta laporan tidak dapat disegarkan.'), findsOneWidget);
     expect(_pin(1), findsOneWidget);
     expect(_pin(2), findsOneWidget);
@@ -332,7 +326,7 @@ void main() {
 
     final mapOrigin = tester.getTopLeft(_map);
     await tester.timedDragFrom(
-      tester.getCenter(_map) + const Offset(-110, 40),
+      tester.getCenter(_map) + const Offset(-110, -40),
       const Offset(80, 25),
       const Duration(milliseconds: 500),
     );
@@ -345,9 +339,12 @@ void main() {
     await _tap(tester, _more);
     expect(tester.getCenter(_pin(2)) - tester.getTopLeft(_map), panned);
 
+    // The newest report starts selected, so the first tap only selects.
+    await _tap(tester, _pin(2));
+    expect(repository.detailCalls, isEmpty);
     for (final systemBack in [false, true]) {
       await _tap(tester, _pin(2));
-      expect(find.text('Deskripsi: Deskripsi 2'), findsOneWidget);
+      expect(find.text('Deskripsi\nDeskripsi 2'), findsOneWidget);
       expect(_pin(2), findsNothing);
       expect(repository.detailCalls.last, (uid: 'member', id: report.id));
       expect(repository.photoCalls.last, (uid: 'member', id: report.id));
@@ -367,7 +364,7 @@ void main() {
 
     final refreshed = _report(4, location: const ReportLocation(-6, 106, 5));
     repository.onList = (_, _) async => ReportPage([refreshed]);
-    await _tap(tester, find.text('Segarkan'));
+    await _tap(tester, find.byTooltip('Segarkan'));
     expect(_pin(2), findsNothing);
     expect(
       (tester.getCenter(_pin(4)) - tester.getCenter(_map)).distance,
@@ -401,18 +398,23 @@ void main() {
     );
     expect(repository.photoCalls, isEmpty);
 
-    await _tap(tester, find.text('Daftar laporan di peta'));
-    for (final number in [1, 2, 3]) {
-      expect(_mapReport(number), findsOneWidget);
-      await _tap(tester, _mapReport(number));
-      expect(find.text('Deskripsi: Deskripsi $number'), findsOneWidget);
+    for (final number in [3, 2, 1]) {
+      await tester.dragUntilVisible(
+        _mapReport(number),
+        find.byType(PageView),
+        const Offset(-300, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_mapReport(number));
+      await tester.pumpAndSettle();
+      expect(find.text('Deskripsi\nDeskripsi $number'), findsOneWidget);
       await _tap(tester, find.byTooltip('Kembali ke peta'));
     }
     expect(repository.listCalls, hasLength(1));
     expect(repository.detailCalls.map((call) => call.id), [
-      'member_1',
-      'member_2',
       'member_3',
+      'member_2',
+      'member_1',
     ]);
   });
 
@@ -431,7 +433,6 @@ void main() {
     );
     expect(find.text(_empty), findsNothing);
     expect(_map, findsNothing);
-    await _tap(tester, find.text('Daftar laporan di peta'));
     expect(_mapReport(1), findsOneWidget);
   });
 

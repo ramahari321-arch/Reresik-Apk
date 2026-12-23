@@ -200,25 +200,22 @@ class _JoinedWorkPartyDetailState extends State<_JoinedWorkPartyDetail> {
             child: const Text('Kembali ke daftar aksi'),
           ),
         ),
-        Text(listing.area.label, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(listing.schedule),
-        const Text('Sudah bergabung'),
+        WorkPartyHeading(listing, kind: 'Kerja bakti'),
+        const NoticeBox('Sudah bergabung', tone: NoticeTone.success),
         if (_loading)
           const LinearProgressIndicator(semanticsLabel: 'Memuat titik temu')
         else if (_point case final point?)
-          Text('Titik temu: $point')
+          InfoCard(
+            rows: [InfoRow(Icons.location_on_outlined, 'Titik temu', point)],
+          )
         else ...[
-          Semantics(
-            liveRegion: true,
-            child: const Text('Titik temu belum dapat dimuat.'),
+          const NoticeBox(
+            'Titik temu belum dapat dimuat.',
+            tone: NoticeTone.warning,
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              onPressed: _load,
-              child: const Text('Coba muat titik temu lagi'),
-            ),
+          OutlinedButton(
+            onPressed: _load,
+            child: const Text('Coba muat titik temu lagi'),
           ),
         ],
       ],

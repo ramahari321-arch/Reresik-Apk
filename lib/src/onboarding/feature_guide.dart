@@ -50,12 +50,16 @@ const Map<String, List<GuideStep>> featureGuides = {
     (
       target: 'map-view',
       title: 'Pin laporan',
-      body: 'Setiap pin adalah laporanmu. Ketuk pin untuk membuka detailnya.',
+      body:
+          'Setiap pin adalah laporanmu, dan warna titiknya menunjukkan status. '
+          'Ketuk pin untuk memilihnya.',
     ),
     (
       target: 'map-list',
-      title: 'Daftar laporan',
-      body: 'Buka daftar ini untuk memilih laporan yang pinnya bertumpuk.',
+      title: 'Geser kartu',
+      body:
+          'Geser untuk berpindah laporan, termasuk pin yang bertumpuk. '
+          'Ketuk kartu untuk membuka detail.',
     ),
   ],
   'lapor': [
@@ -119,6 +123,18 @@ const Map<String, List<GuideStep>> featureGuides = {
       target: 'detail-bukti',
       title: 'Kirim bukti',
       body: 'Setelah dibersihkan, ambil foto sesudah di titik yang sama.',
+    ),
+  ],
+  'admin': [
+    (
+      target: 'admin-tabs',
+      title: 'Antrean dan pencairan',
+      body: 'Tinjau bukti pembersihan, lalu catat pencairan simulasi kampanye.',
+    ),
+    (
+      target: 'admin-card',
+      title: 'Tinjau bukti',
+      body: 'Bandingkan foto sebelum dan sesudah, lalu setujui atau tolak.',
     ),
   ],
   'profil': [

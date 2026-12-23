@@ -7,6 +7,8 @@ import 'fundraising_action.dart';
 import 'report.dart';
 import 'work_party_action.dart';
 import '../ui/format.dart';
+import '../ui/components.dart';
+import '../ui/theme.dart';
 
 class ReportFundraisingSection extends StatefulWidget {
   const ReportFundraisingSection({
@@ -295,210 +297,244 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
   @override
   Widget build(BuildContext context) {
     final action = widget.report.fundraisingAction;
-    final locked = _busy || _pending != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    if (action != null) return _buildCampaign(action);
+    if (widget.report.status != reportedStatus ||
+        widget.report.action != null) {
+      return const SizedBox.shrink();
+    }
+    if (!_editing) {
+      return CardTile(
+        icon: Icons.volunteer_activism_outlined,
+        title: 'Mulai galang dana',
+        subtitle: 'Kumpulkan biaya (simulasi)',
+        onTap: () => setState(() => _editing = true),
+      );
+    }
+    return Form(key: _form, child: _buildForm());
+  }
+
+  Widget _buildCampaign(FundraisingAction action) {
+    final palette = ReresikPalette.of(context);
+    return SectionCard(
+      icon: Icons.volunteer_activism_outlined,
+      title: 'Galang dana',
+      badge: _listingId != null
+          ? 'Terbit'
+          : _publicationChecked
+          ? 'Privat'
+          : null,
       children: [
-        if (action != null) ...[
-          if (_message != null) Text(_message!),
-          Text(
-            'Galang dana privat',
-            style: Theme.of(context).textTheme.titleMedium,
+        if (_message case final message?)
+          NoticeBox(message, margin: EdgeInsets.zero),
+        InfoRow(
+          Icons.savings_outlined,
+          'Target',
+          formatRupiah(action.targetRupiah),
+        ),
+        InfoRow(
+          Icons.event_outlined,
+          'Batas waktu',
+          action.timeZone.formatSchedule(action.deadlineAt),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: palette.field,
+            borderRadius: BorderRadius.circular(12),
           ),
-          Text('Simulasi: belum menerima donasi atau pembayaran.'),
-          Text('Target: ${formatRupiah(action.targetRupiah)}'),
-          Text(
-            'Batas waktu: ${action.timeZone.formatSchedule(action.deadlineAt)}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Text(
+                'Rincian biaya',
+                style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+              ),
+              for (final item in action.costBreakdown)
+                Text('${item.description}: ${formatRupiah(item.amountRupiah)}'),
+            ],
           ),
-          for (final item in action.costBreakdown)
-            Text('${item.description}: ${formatRupiah(item.amountRupiah)}'),
-          if (widget.publications != null) ...[
-            const SizedBox(height: 8),
-            if (_publicationMessage != null)
-              Semantics(liveRegion: true, child: Text(_publicationMessage!)),
-            if (_publicationBusy) const LinearProgressIndicator(),
-            if (_listingId != null)
-              const Text('Ringkasan kampanye telah terbit untuk akun lain.'),
-            if (!_publicationBusy && !_publicationChecked)
-              OutlinedButton(
-                onPressed: _checkPublication,
-                child: const Text('Periksa publikasi di server'),
+        ),
+        Text(
+          'Simulasi: belum menerima donasi atau pembayaran.',
+          style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+        ),
+        if (widget.publications != null) ..._buildPublication(action),
+      ],
+    );
+  }
+
+  List<Widget> _buildPublication(FundraisingAction action) => [
+    if (_publicationMessage case final message?)
+      NoticeBox(message, margin: EdgeInsets.zero),
+    if (_publicationBusy)
+      const LinearProgressIndicator(semanticsLabel: 'Memeriksa publikasi'),
+    if (_listingId != null)
+      const Text('Ringkasan kampanye telah terbit untuk akun lain.'),
+    if (!_publicationBusy && !_publicationChecked)
+      OutlinedButton(
+        onPressed: _checkPublication,
+        child: const Text('Periksa publikasi di server'),
+      ),
+    if (_publicationChecked &&
+        _listingId == null &&
+        !_publicationBusy &&
+        _publicationPendingId != null &&
+        !_confirmingPublication)
+      OutlinedButton(
+        onPressed: () => setState(() => _confirmingPublication = true),
+        child: const Text('Coba terbitkan ulang'),
+      ),
+    if (_publicationChecked && _listingId == null && !_publicationBusy)
+      if (_confirmingPublication) ...[
+        NoticeBox(
+          'Akun lain akan melihat target ${formatRupiah(action.targetRupiah)}, batas ${action.timeZone.formatSchedule(action.deadlineAt)}, dan zona waktu. Rincian biaya, foto, dan laporan tetap privat.',
+          margin: EdgeInsets.zero,
+        ),
+        FilledButton(
+          onPressed: _publish,
+          child: const Text('Konfirmasi terbitkan ringkasan'),
+        ),
+        TextButton(
+          onPressed: () => setState(() => _confirmingPublication = false),
+          child: const Text('Batal'),
+        ),
+      ] else if (_publicationPendingId == null)
+        FilledButton(
+          onPressed: () => setState(() => _confirmingPublication = true),
+          child: const Text('Terbitkan ringkasan kampanye'),
+        ),
+    if (_publicationChecked)
+      TextButton(
+        onPressed: _publicationBusy ? null : _checkPublication,
+        child: const Text('Segarkan status publikasi'),
+      ),
+  ];
+
+  Widget _buildForm() {
+    final locked = _busy || _pending != null;
+    String? amountError(String? value) => _parseAmount(value ?? '') == null
+        ? 'Isi nominal bulat Rp1–Rp1.000.000.000.'
+        : null;
+    return SectionCard(
+      icon: Icons.volunteer_activism_outlined,
+      title: 'Galang dana privat (simulasi)',
+      children: [
+        Text(
+          'Hanya terlihat olehmu. Belum ada donasi atau pembayaran.',
+          style: TextStyle(color: ReresikPalette.of(context).mutedText),
+        ),
+        TextFormField(
+          controller: _target,
+          enabled: !locked,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Target rupiah'),
+          validator: amountError,
+        ),
+        for (var index = 0; index < _descriptions.length; index++) ...[
+          TextFormField(
+            controller: _descriptions[index],
+            enabled: !locked,
+            decoration: InputDecoration(
+              labelText: 'Rincian biaya ${index + 1}',
+            ),
+            validator: (value) => _validDescription((value ?? '').trim())
+                ? null
+                : 'Isi rincian (1–160 karakter).',
+          ),
+          TextFormField(
+            controller: _amounts[index],
+            enabled: !locked,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Nominal rincian ${index + 1} (rupiah)',
+            ),
+            validator: amountError,
+          ),
+        ],
+        Wrap(
+          children: [
+            if (_descriptions.length < 5)
+              TextButton.icon(
+                onPressed: locked
+                    ? null
+                    : () => setState(() {
+                        _descriptions.add(TextEditingController());
+                        _amounts.add(TextEditingController());
+                      }),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Tambah rincian biaya'),
               ),
-            if (_publicationChecked &&
-                _listingId == null &&
-                !_publicationBusy &&
-                _publicationPendingId != null)
-              OutlinedButton(
-                onPressed: () => setState(() => _confirmingPublication = true),
-                child: const Text('Coba terbitkan ulang'),
-              ),
-            if (_publicationChecked &&
-                _listingId == null &&
-                !_publicationBusy &&
-                _publicationPendingId == null)
-              if (_confirmingPublication) ...[
-                Text(
-                  'Akun lain akan melihat target ${formatRupiah(action.targetRupiah)}, batas ${action.timeZone.formatSchedule(action.deadlineAt)}, dan zona waktu. Rincian biaya, foto, dan laporan tetap privat.',
-                ),
-                FilledButton(
-                  onPressed: _publish,
-                  child: const Text('Konfirmasi terbitkan ringkasan'),
-                ),
-                TextButton(
-                  onPressed: () =>
-                      setState(() => _confirmingPublication = false),
-                  child: const Text('Batal'),
-                ),
-              ] else
-                OutlinedButton(
-                  onPressed: () =>
-                      setState(() => _confirmingPublication = true),
-                  child: const Text('Terbitkan ringkasan kampanye'),
-                ),
-            if (_publicationChecked)
-              OutlinedButton(
-                onPressed: _publicationBusy ? null : _checkPublication,
-                child: const Text('Segarkan status publikasi'),
+            if (_descriptions.length > 1)
+              TextButton.icon(
+                onPressed: locked
+                    ? null
+                    : () => setState(() {
+                        final description = _descriptions.removeLast();
+                        final amount = _amounts.removeLast();
+                        description.dispose();
+                        amount.dispose();
+                      }),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Hapus rincian terakhir'),
               ),
           ],
-        ] else if (widget.report.status == reportedStatus &&
-            widget.report.action == null)
-          if (!_editing)
-            OutlinedButton(
-              onPressed: () => setState(() => _editing = true),
-              child: const Text('Mulai galang dana'),
-            )
-          else
-            Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Galang dana privat (simulasi)',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Text(
-                    'Hanya terlihat oleh akun Anda. Belum ada donasi atau pembayaran.',
-                  ),
-                  TextFormField(
-                    controller: _target,
-                    enabled: !locked,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Target rupiah',
-                    ),
-                    validator: (value) => _parseAmount(value ?? '') == null
-                        ? 'Isi nominal bulat Rp1–Rp1.000.000.000.'
-                        : null,
-                  ),
-                  for (
-                    var index = 0;
-                    index < _descriptions.length;
-                    index++
-                  ) ...[
-                    TextFormField(
-                      controller: _descriptions[index],
-                      enabled: !locked,
-                      decoration: InputDecoration(
-                        labelText: 'Rincian biaya ${index + 1}',
-                      ),
-                      validator: (value) =>
-                          _validDescription((value ?? '').trim())
-                          ? null
-                          : 'Isi rincian (1–160 karakter).',
-                    ),
-                    TextFormField(
-                      controller: _amounts[index],
-                      enabled: !locked,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: 'Nominal rincian ${index + 1} (rupiah)',
-                      ),
-                      validator: (value) => _parseAmount(value ?? '') == null
-                          ? 'Isi nominal bulat Rp1–Rp1.000.000.000.'
-                          : null,
-                    ),
-                  ],
-                  if (_descriptions.length < 5)
-                    TextButton(
-                      onPressed: locked
-                          ? null
-                          : () => setState(() {
-                              _descriptions.add(TextEditingController());
-                              _amounts.add(TextEditingController());
-                            }),
-                      child: const Text('Tambah rincian biaya'),
-                    ),
-                  if (_descriptions.length > 1)
-                    TextButton(
-                      onPressed: locked
-                          ? null
-                          : () => setState(() {
-                              final description = _descriptions.removeLast();
-                              final amount = _amounts.removeLast();
-                              description.dispose();
-                              amount.dispose();
-                            }),
-                      child: const Text('Hapus rincian terakhir'),
-                    ),
-                  TextFormField(
-                    controller: _date,
-                    enabled: !locked,
-                    decoration: const InputDecoration(
-                      labelText: 'Tanggal batas waktu (DD-MM-YYYY)',
-                    ),
-                    validator: (value) =>
-                        parseWorkPartyDate(value ?? '') == null
-                        ? 'Masukkan tanggal valid (DD-MM-YYYY).'
-                        : null,
-                  ),
-                  TextFormField(
-                    controller: _time,
-                    enabled: !locked,
-                    decoration: const InputDecoration(
-                      labelText: 'Waktu batas (HH:mm)',
-                    ),
-                    validator: (value) =>
-                        parseWorkPartyTime(value ?? '') == null
-                        ? 'Masukkan waktu valid (HH:mm).'
-                        : null,
-                  ),
-                  DropdownButtonFormField<WorkPartyTimeZone>(
-                    initialValue: _zone,
-                    decoration: const InputDecoration(labelText: 'Zona waktu'),
-                    items: [
-                      for (final zone in WorkPartyTimeZone.values)
-                        DropdownMenuItem(value: zone, child: Text(zone.label)),
-                    ],
-                    onChanged: locked ? null : (zone) => _zone = zone,
-                    validator: (zone) =>
-                        zone == null ? 'Pilih zona waktu.' : null,
-                  ),
-                  if (_message != null)
-                    Semantics(liveRegion: true, child: Text(_message!)),
-                  if (_busy) const LinearProgressIndicator(),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed: _busy ? null : _save,
-                        child: Text(
-                          _pending == null
-                              ? 'Simpan kampanye privat'
-                              : 'Coba simpan ulang',
-                        ),
-                      ),
-                      if (_pending != null)
-                        OutlinedButton(
-                          onPressed: _busy ? null : _checkServer,
-                          child: const Text('Periksa laporan di server'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+        ),
+        TextFormField(
+          controller: _date,
+          enabled: !locked,
+          keyboardType: TextInputType.datetime,
+          decoration: const InputDecoration(
+            labelText: 'Batas tanggal (DD-MM-YYYY)',
+          ),
+          validator: (value) => parseWorkPartyDate(value ?? '') == null
+              ? 'Masukkan tanggal valid (DD-MM-YYYY).'
+              : null,
+        ),
+        TextFormField(
+          controller: _time,
+          enabled: !locked,
+          keyboardType: TextInputType.datetime,
+          decoration: const InputDecoration(labelText: 'Waktu batas (HH:mm)'),
+          validator: (value) => parseWorkPartyTime(value ?? '') == null
+              ? 'Masukkan waktu valid (HH:mm).'
+              : null,
+        ),
+        DropdownButtonFormField<WorkPartyTimeZone>(
+          initialValue: _zone,
+          decoration: const InputDecoration(labelText: 'Zona waktu'),
+          items: [
+            for (final zone in WorkPartyTimeZone.values)
+              DropdownMenuItem(value: zone, child: Text(zone.label)),
+          ],
+          onChanged: locked ? null : (zone) => _zone = zone,
+          validator: (zone) => zone == null ? 'Pilih zona waktu.' : null,
+        ),
+        if (_message case final message?)
+          NoticeBox(message, tone: NoticeTone.warning, margin: EdgeInsets.zero),
+        if (_busy)
+          const LinearProgressIndicator(semanticsLabel: 'Menyimpan kampanye'),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(
+            _pending == null ? 'Simpan kampanye privat' : 'Coba simpan ulang',
+          ),
+        ),
+        if (_pending != null)
+          OutlinedButton(
+            onPressed: _busy ? null : _checkServer,
+            child: const Text('Periksa laporan di server'),
+          )
+        else
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _editing = false;
+                    _message = null;
+                  }),
+            child: const Text('Batal'),
+          ),
       ],
     );
   }

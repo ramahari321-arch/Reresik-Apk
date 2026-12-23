@@ -68,9 +68,7 @@ Future<void> _takePhotoAndLocate(WidgetTester tester) async {
 }
 
 Future<void> _fillDetails(WidgetTester tester) async {
-  await _tap(tester, find.byType(DropdownButton<WasteCategory>));
   await _tap(tester, find.text('Organik').last);
-  await _tap(tester, find.byType(DropdownButton<WasteVolume>));
   await _tap(tester, find.text('Kecil').last);
   await tester.ensureVisible(_description);
   await tester.enterText(_description, 'Daun kering');
@@ -137,18 +135,15 @@ void main() {
     expect(find.text('Bujur: 112.123456'), findsOneWidget);
     expect(find.text('Akurasi GPS: ±12.5 m'), findsOneWidget);
     await _tap(tester, find.text('Gunakan lokasi'));
-
-    await _tap(tester, find.byType(DropdownButton<WasteCategory>));
     await _tap(tester, find.text('Plastik').last);
-    await _tap(tester, find.byType(DropdownButton<WasteVolume>));
     await _tap(tester, find.text('Besar').last);
     await tester.ensureVisible(_description);
     await tester.enterText(_description, '  Botol di tepi jalan  ');
     await _tap(tester, find.text('Tinjau laporan'));
 
-    expect(find.text('Kategori: Plastik'), findsOneWidget);
-    expect(find.text('Volume: Besar'), findsOneWidget);
-    expect(find.text('Deskripsi: Botol di tepi jalan'), findsOneWidget);
+    expect(find.text('Kategori\nPlastik'), findsOneWidget);
+    expect(find.text('Volume\nBesar'), findsOneWidget);
+    expect(find.text('Deskripsi\nBotol di tepi jalan'), findsOneWidget);
     final send = find.widgetWithText(FilledButton, 'Kirim laporan');
     await tester.ensureVisible(send);
     await tester.tap(send);
@@ -163,7 +158,7 @@ void main() {
       find.text('Laporan belum dapat dikonfirmasi. Coba kirim lagi.'),
       findsOneWidget,
     );
-    expect(find.text('Deskripsi: Botol di tepi jalan'), findsOneWidget);
+    expect(find.text('Deskripsi\nBotol di tepi jalan'), findsOneWidget);
     expect(find.text('Ubah laporan'), findsNothing);
     expect(find.text('Lihat laporan'), findsNothing);
     repository.onSubmit = null;
@@ -234,7 +229,7 @@ void main() {
     expect(repository.listCalls, isEmpty);
     await _tap(tester, find.text('Lihat laporan'));
     expect(find.widgetWithText(AppBar, 'Detail laporan'), findsOneWidget);
-    expect(find.text('Deskripsi: Daun kering'), findsOneWidget);
+    expect(find.text('Deskripsi\nDaun kering'), findsOneWidget);
     expect(find.text('Akurasi GPS: ±12.5 m'), findsOneWidget);
     final id = repository.submissions.single.id;
     expect(repository.detailCalls, [(uid: 'member', id: id)]);
@@ -284,7 +279,7 @@ void main() {
       await _tap(tester, find.text('Lihat laporan'));
 
       expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
-      expect(find.text('Jadwal: 2 Mei 2027, 07:00 WIB'), findsOneWidget);
+      expect(find.text('Jadwal\n2 Mei 2027, 07:00 WIB'), findsOneWidget);
       expect(find.text('Mulai kerja bakti'), findsNothing);
       expect(repository.detailCalls.single.id, original.id);
       expect(repository.actionCalls, isEmpty);
@@ -429,8 +424,8 @@ void main() {
     expect(find.text('Kirim laporan'), findsNothing);
     await _tap(tester, find.text('Gunakan lokasi'));
     await _tap(tester, find.text('Tinjau laporan'));
-    expect(find.text('Sumber lokasi: GPS asli'), findsOneWidget);
-    expect(find.textContaining('Jarak dari GPS:'), findsNothing);
+    expect(find.text('Sumber lokasi\nGPS asli'), findsOneWidget);
+    expect(find.textContaining('Jarak dari GPS\n'), findsNothing);
     await _tap(tester, find.text('Kirim laporan'));
     final location = repository.submissions.single.draft.location;
     expect(location.latitude, -7.123456);
@@ -501,8 +496,8 @@ void main() {
     await _tap(tester, find.text('Gunakan lokasi'));
     await _fillDetails(tester);
     await _tap(tester, find.text('Tinjau laporan'));
-    expect(find.text('Sumber lokasi: Titik disesuaikan'), findsOneWidget);
-    expect(find.textContaining('Jarak dari GPS:'), findsOneWidget);
+    expect(find.text('Sumber lokasi\nTitik disesuaikan'), findsOneWidget);
+    expect(find.textContaining('Jarak dari GPS\n'), findsOneWidget);
     await _tap(tester, find.text('Kirim laporan'));
     for (final control in [
       'Sesuaikan titik',
@@ -590,7 +585,7 @@ void main() {
       expect(find.text('Kirim laporan'), findsNothing);
       await _tap(tester, find.text('Gunakan lokasi'));
       await _tap(tester, find.text('Tinjau laporan'));
-      expect(find.text('Sumber lokasi: GPS asli'), findsOneWidget);
+      expect(find.text('Sumber lokasi\nGPS asli'), findsOneWidget);
       await _tap(tester, find.text('Kirim laporan'));
       expect(
         repository.submissions.single.draft.location.longitude,
@@ -670,7 +665,7 @@ void main() {
     await _tap(tester, find.text('Gunakan lokasi'));
     await _fillDetails(tester);
     await _tap(tester, find.text('Tinjau laporan'));
-    expect(find.text('Jarak dari GPS: 5.0 m'), findsOneWidget);
+    expect(find.text('Jarak dari GPS\n5.0 m'), findsOneWidget);
     await _tap(tester, find.text('Kirim laporan'));
     final saved = repository.submissions.single.draft.location;
     expect(saved.longitude, inExclusiveRange(-180, -179.999));
@@ -716,7 +711,7 @@ void main() {
       await _tap(tester, find.text('Gunakan lokasi'));
       await _fillDetails(tester);
       await _tap(tester, find.text('Tinjau laporan'));
-      expect(find.text('Sumber lokasi: GPS asli'), findsOneWidget);
+      expect(find.text('Sumber lokasi\nGPS asli'), findsOneWidget);
       await _tap(tester, find.text('Kirim laporan'));
       expect(repository.submissions.single.draft.location.latitude, 90);
     },

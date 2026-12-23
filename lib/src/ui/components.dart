@@ -317,6 +317,7 @@ class FilterPill extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.dot,
+    this.hint,
   });
 
   final String label;
@@ -324,6 +325,9 @@ class FilterPill extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
   final Color? dot;
+
+  /// Second line explaining the choice.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -350,6 +354,7 @@ class FilterPill extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon case final icon?) ...[
                   Icon(icon, size: 18, color: color),
@@ -366,12 +371,25 @@ class FilterPill extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                // Loose, so long labels wrap instead of running out.
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (hint case final hint?)
+                        Text(
+                          hint,
+                          style: TextStyle(color: color, fontSize: 11.5),
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -424,28 +442,59 @@ class SortMenu<T> extends StatelessWidget {
   );
 }
 
-/// Quiet message box inside a page.
+enum NoticeTone { info, success, warning, danger }
+
+/// Message box inside a page. Announced when it appears.
 class NoticeBox extends StatelessWidget {
-  const NoticeBox(this.text, {super.key, required this.icon, this.action});
+  const NoticeBox(
+    this.text, {
+    super.key,
+    this.icon,
+    this.action,
+    this.tone = NoticeTone.info,
+    this.margin = const EdgeInsets.only(bottom: 12),
+  });
 
   final String text;
-  final IconData icon;
+  final IconData? icon;
   final Widget? action;
+  final NoticeTone tone;
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReresikPalette.of(context);
+    final (background, foreground, fallback) = switch (tone) {
+      NoticeTone.info => (palette.field, palette.mutedText, Icons.info_outline),
+      NoticeTone.success => (
+        palette.softGreen,
+        palette.onSoftGreen,
+        Icons.check_circle_outline,
+      ),
+      NoticeTone.warning => (
+        palette.softYellow,
+        palette.onSoftYellow,
+        Icons.warning_amber_outlined,
+      ),
+      NoticeTone.danger => (
+        palette.softRed,
+        palette.onSoftRed,
+        Icons.error_outline,
+      ),
+    };
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: palette.card,
+        color: background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.cardBorder),
+        border: tone == NoticeTone.info
+            ? Border.all(color: palette.cardBorder)
+            : null,
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: palette.mutedText),
+          Icon(icon ?? fallback, size: 18, color: foreground),
           const SizedBox(width: 10),
           Expanded(
             child: Semantics(
@@ -453,7 +502,7 @@ class NoticeBox extends StatelessWidget {
               child: Text(
                 text,
                 style: TextStyle(
-                  color: palette.mutedText,
+                  color: foreground,
                   fontSize: 13.5,
                   height: 1.45,
                 ),
@@ -465,6 +514,179 @@ class NoticeBox extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Titled card that groups one topic of a detail page.
+class SectionCard extends StatelessWidget {
+  const SectionCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.children,
+    this.badge,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? badge;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            children: [
+              IconTile(icon, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              if (badge case final badge?) Pill(badge),
+            ],
+          ),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+/// Dark label that stays readable on any photo.
+class PhotoCaption extends StatelessWidget {
+  const PhotoCaption(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const ShapeDecoration(
+      color: Color(0x99000000),
+      shape: StadiumBorder(),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Small label for a kind or state.
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: palette.softGreen,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: palette.onSoftGreen,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Label above its value, with an icon.
+class InfoRow extends StatelessWidget {
+  const InfoRow(this.icon, this.label, this.value, {super.key});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReresikPalette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconTile(icon, size: 36, muted: true),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              text: '$label\n',
+              style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+              children: [
+                TextSpan(
+                  text: value,
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 15,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Rows of facts divided by lines.
+class InfoCard extends StatelessWidget {
+  const InfoCard({super.key, required this.rows, this.footer});
+
+  final List<Widget> rows;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, row) in rows.indexed) ...[
+            if (index > 0)
+              Divider(height: 1, color: ReresikPalette.of(context).cardBorder),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: row,
+            ),
+          ],
+          if (footer case final footer?)
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: footer),
+        ],
+      ),
+    ),
+  );
 }
 
 class EmptyState extends StatelessWidget {
@@ -615,7 +837,7 @@ class CardTile extends StatelessWidget {
   );
 }
 
-/// Report status label. Yellow marks a status that needs someone to act.
+/// Report status with its colour dot. Red marks one that needs new evidence.
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key});
 
@@ -624,27 +846,40 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReresikPalette.of(context);
-    final (background, foreground) = switch (status) {
-      'Aksi Berjalan' ||
-      'Menunggu Verifikasi' => (palette.softYellow, palette.onSoftYellow),
-      'Bukti Ditolak' => (palette.softRed, palette.onSoftRed),
-      _ => (palette.softGreen, palette.onSoftGreen),
-    };
+    final rejected = status == 'Bukti Ditolak';
+    final background = rejected ? palette.softRed : palette.card;
+    final foreground = rejected ? palette.onSoftRed : palette.text;
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: background,
-        shape: const StadiumBorder(),
+        shape: StadiumBorder(side: BorderSide(color: palette.outline)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Text(
-          status,
-          semanticsLabel: 'Status: $status',
-          style: TextStyle(
-            color: foreground,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: palette.statusDot(status),
+                shape: BoxShape.circle,
+              ),
+            ),
+            Flexible(
+              child: Text(
+                status,
+                semanticsLabel: 'Status: $status',
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

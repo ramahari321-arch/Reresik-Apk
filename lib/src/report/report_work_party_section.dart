@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
 import 'work_party_action.dart';
+import '../ui/components.dart';
+import '../ui/theme.dart';
 
 class ReportWorkPartySection extends StatefulWidget {
   const ReportWorkPartySection({
@@ -151,112 +153,130 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
   @override
   Widget build(BuildContext context) {
     final action = widget.report.action;
-    final message = _message;
-    final locked = _busy || _pending != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (action != null) ...[
-          if (message != null)
-            Semantics(liveRegion: true, child: Text(message)),
-          Text('Kerja bakti', style: Theme.of(context).textTheme.titleMedium),
-          Text('Jadwal: ${action.timeZone.formatSchedule(action.scheduledAt)}'),
-          Text('Titik temu: ${action.meetingPoint}'),
-          Text('Kuota relawan: ${action.volunteerQuota}'),
-        ] else if (widget.report.status == reportedStatus &&
-            widget.report.fundraisingAction == null)
-          if (_editing)
-            Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Kerja bakti privat',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Text('Rencana ini hanya terlihat oleh akun Anda.'),
-                  TextFormField(
-                    controller: _date,
-                    enabled: !locked,
-                    decoration: const InputDecoration(
-                      labelText: 'Tanggal (DD-MM-YYYY)',
-                    ),
-                    validator: _validateDate,
-                  ),
-                  TextFormField(
-                    controller: _time,
-                    enabled: !locked,
-                    decoration: const InputDecoration(
-                      labelText: 'Waktu (HH:mm)',
-                    ),
-                    validator: _validateTime,
-                  ),
-                  DropdownButtonFormField<WorkPartyTimeZone>(
-                    initialValue: _timeZone,
-                    decoration: const InputDecoration(labelText: 'Zona waktu'),
-                    items: [
-                      for (final zone in WorkPartyTimeZone.values)
-                        DropdownMenuItem(value: zone, child: Text(zone.label)),
-                    ],
-                    onChanged: locked ? null : (zone) => _timeZone = zone,
-                    validator: (zone) =>
-                        zone == null ? 'Pilih zona waktu.' : null,
-                  ),
-                  TextFormField(
-                    controller: _meetingPoint,
-                    enabled: !locked,
-                    decoration: const InputDecoration(labelText: 'Titik temu'),
-                    validator: (value) =>
-                        isValidWorkPartyMeetingPoint(value!.trim())
-                        ? null
-                        : 'Isi titik temu (1–160 karakter).',
-                  ),
-                  TextFormField(
-                    controller: _quota,
-                    enabled: !locked,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Kuota relawan (1–100)',
-                    ),
-                    validator: (value) => parseWorkPartyQuota(value!) == null
-                        ? 'Isi kuota dengan bilangan bulat 1–100.'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  if (message != null)
-                    Semantics(liveRegion: true, child: Text(message)),
-                  if (_busy)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Memproses aksi privat',
-                    ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed: _busy ? null : _save,
-                        child: Text(
-                          _pending == null
-                              ? 'Simpan aksi privat'
-                              : 'Coba simpan ulang',
-                        ),
-                      ),
-                      if (_pending != null)
-                        OutlinedButton(
-                          onPressed: _busy ? null : _checkServer,
-                          child: const Text('Periksa laporan di server'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            )
-          else
-            OutlinedButton(
-              onPressed: () => setState(() => _editing = true),
-              child: const Text('Mulai kerja bakti'),
+    if (action != null) {
+      return SectionCard(
+        icon: Icons.groups_outlined,
+        title: 'Kerja bakti',
+        children: [
+          if (_message case final message?)
+            NoticeBox(
+              message,
+              tone: message == _savedMessage
+                  ? NoticeTone.success
+                  : NoticeTone.warning,
+              margin: EdgeInsets.zero,
             ),
+          InfoRow(
+            Icons.event_outlined,
+            'Jadwal',
+            action.timeZone.formatSchedule(action.scheduledAt),
+          ),
+          InfoRow(
+            Icons.location_on_outlined,
+            'Titik temu',
+            action.meetingPoint,
+          ),
+          InfoRow(
+            Icons.groups_outlined,
+            'Kuota relawan',
+            '${action.volunteerQuota}',
+          ),
+        ],
+      );
+    }
+    if (widget.report.status != reportedStatus ||
+        widget.report.fundraisingAction != null) {
+      return const SizedBox.shrink();
+    }
+    if (!_editing) {
+      return CardTile(
+        icon: Icons.groups_outlined,
+        title: 'Mulai kerja bakti',
+        subtitle: 'Ajak warga membersihkan',
+        onTap: () => setState(() => _editing = true),
+      );
+    }
+    return Form(key: _form, child: _buildForm());
+  }
+
+  Widget _buildForm() {
+    final locked = _busy || _pending != null;
+    return SectionCard(
+      icon: Icons.groups_outlined,
+      title: 'Kerja bakti privat',
+      children: [
+        Text(
+          'Rencana ini hanya terlihat olehmu sampai dibagikan.',
+          style: TextStyle(color: ReresikPalette.of(context).mutedText),
+        ),
+        TextFormField(
+          controller: _date,
+          enabled: !locked,
+          keyboardType: TextInputType.datetime,
+          decoration: const InputDecoration(labelText: 'Tanggal (DD-MM-YYYY)'),
+          validator: _validateDate,
+        ),
+        TextFormField(
+          controller: _time,
+          enabled: !locked,
+          keyboardType: TextInputType.datetime,
+          decoration: const InputDecoration(labelText: 'Waktu (HH:mm)'),
+          validator: _validateTime,
+        ),
+        DropdownButtonFormField<WorkPartyTimeZone>(
+          initialValue: _timeZone,
+          decoration: const InputDecoration(labelText: 'Zona waktu'),
+          items: [
+            for (final zone in WorkPartyTimeZone.values)
+              DropdownMenuItem(value: zone, child: Text(zone.label)),
+          ],
+          onChanged: locked ? null : (zone) => _timeZone = zone,
+          validator: (zone) => zone == null ? 'Pilih zona waktu.' : null,
+        ),
+        TextFormField(
+          controller: _meetingPoint,
+          enabled: !locked,
+          decoration: const InputDecoration(labelText: 'Titik temu'),
+          validator: (value) => isValidWorkPartyMeetingPoint(value!.trim())
+              ? null
+              : 'Isi titik temu (1–160 karakter).',
+        ),
+        TextFormField(
+          controller: _quota,
+          enabled: !locked,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Kuota relawan (1–100)'),
+          validator: (value) => parseWorkPartyQuota(value!) == null
+              ? 'Isi kuota dengan bilangan bulat 1–100.'
+              : null,
+        ),
+        if (_message case final message?)
+          NoticeBox(message, tone: NoticeTone.warning, margin: EdgeInsets.zero),
+        if (_busy)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Memproses aksi privat',
+          ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(
+            _pending == null ? 'Simpan aksi privat' : 'Coba simpan ulang',
+          ),
+        ),
+        if (_pending != null)
+          OutlinedButton(
+            onPressed: _busy ? null : _checkServer,
+            child: const Text('Periksa laporan di server'),
+          )
+        else
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _editing = false;
+                    _message = null;
+                  }),
+            child: const Text('Batal'),
+          ),
       ],
     );
   }

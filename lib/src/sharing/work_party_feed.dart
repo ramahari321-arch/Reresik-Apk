@@ -6,6 +6,8 @@ import 'work_party_enrollment.dart';
 import 'work_party_invitation.dart';
 import 'work_party_listing.dart';
 import '../ui/components.dart';
+import '../ui/theme.dart';
+import 'work_party_card.dart';
 
 class WorkPartyListingDetail extends StatefulWidget {
   const WorkPartyListingDetail({
@@ -240,6 +242,7 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
     final label = widget.invitations == null
         ? 'Aksi terbuka'
         : 'Aksi khusus undangan';
+    final registered = _registration != null;
     return ListView(
       padding: pagePadding(context),
       children: [
@@ -250,56 +253,69 @@ class _WorkPartyListingDetailState extends State<WorkPartyListingDetail> {
                 : 'Memuat detail pendaftaran',
           ),
         if (listing != null) ...[
-          Text(
-            listing.area.label,
-            style: Theme.of(context).textTheme.titleLarge,
+          WorkPartyHeading(
+            listing,
+            kind: widget.invitations == null
+                ? 'Kerja bakti'
+                : 'Khusus undangan',
           ),
-          const SizedBox(height: 8),
-          Text(listing.schedule),
-          if (!_loading && enrollment != null)
-            Text('Relawan: ${enrollment.count} / ${enrollment.quota}'),
-          if (_registration != null) ...[
-            const Text('Sudah bergabung'),
-            if (_meetingPoint case final point?) Text('Titik temu: $point'),
-          ] else if (!_loading) ...[
+          InfoCard(
+            rows: [
+              if (_meetingPoint case final point? when registered)
+                InfoRow(Icons.location_on_outlined, 'Titik temu', point)
+              else if (!registered)
+                const InfoRow(
+                  Icons.lock_outline,
+                  'Lokasi berkumpul',
+                  'Dibagikan setelah kamu bergabung',
+                ),
+              if (!_loading && enrollment != null)
+                InfoRow(
+                  Icons.groups_outlined,
+                  'Relawan',
+                  '${enrollment.count} / ${enrollment.quota}',
+                ),
+            ],
+            footer: !_loading && enrollment != null
+                ? ThinProgress(enrollment.count / enrollment.quota)
+                : null,
+          ),
+          if (registered)
+            const NoticeBox('Sudah bergabung', tone: NoticeTone.success)
+          else if (!_loading) ...[
             if (_registrationCheckFailed || _enrollmentCheckFailed)
-              const Text('Pendaftaran belum dapat diperiksa di server.')
+              const NoticeBox(
+                'Pendaftaran belum dapat diperiksa di server.',
+                tone: NoticeTone.warning,
+              )
             else if (enrollment != null)
               if (enrollment.isFull)
-                const Text('Kuota relawan penuh.')
-              else
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FilledButton(
-                    onPressed: _join,
-                    child: Text(
-                      _joinUnconfirmed ? 'Coba gabung lagi' : 'Gabung',
-                    ),
-                  ),
-                )
+                const NoticeBox('Kuota relawan penuh.')
+              else ...[
+                FilledButton(
+                  style: largeButtonStyle,
+                  onPressed: _join,
+                  child: Text(_joinUnconfirmed ? 'Coba gabung lagi' : 'Gabung'),
+                ),
+                const SizedBox(height: 12),
+              ]
             else if (widget.enrollments != null && _message == null)
-              const Text('Pendaftaran belum dibuka.'),
+              const NoticeBox('Pendaftaran belum dibuka.'),
           ],
         ] else if (!_loading)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _failed || _registrationCheckFailed
-                  ? '$label tidak dapat dimuat.'
-                  : '$label tidak tersedia.',
-            ),
+          NoticeBox(
+            _failed || _registrationCheckFailed
+                ? '$label tidak dapat dimuat.'
+                : '$label tidak tersedia.',
           ),
         if (_message case final message?)
-          Semantics(liveRegion: true, child: Text(message)),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton(
-            onPressed: _loading ? null : _refresh,
-            child: Text(
-              _joinUnconfirmed
-                  ? 'Periksa pendaftaran di server'
-                  : 'Segarkan aksi',
-            ),
+          NoticeBox(message, tone: NoticeTone.warning),
+        OutlinedButton(
+          onPressed: _loading ? null : _refresh,
+          child: Text(
+            _joinUnconfirmed
+                ? 'Periksa pendaftaran di server'
+                : 'Segarkan aksi',
           ),
         ),
       ],

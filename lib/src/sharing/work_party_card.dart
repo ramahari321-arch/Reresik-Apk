@@ -109,3 +109,49 @@ class WorkPartyCard extends StatelessWidget {
     );
   }
 }
+
+/// Title block of a work party page.
+class WorkPartyHeading extends StatelessWidget {
+  const WorkPartyHeading(this.listing, {super.key, required this.kind});
+
+  final WorkPartyListing listing;
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Pill(kind),
+              const SizedBox(height: 10),
+              Semantics(
+                header: true,
+                child: Text(
+                  listing.area.label,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.5,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                listing.schedule,
+                style: TextStyle(color: ReresikPalette.of(context).mutedText),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        DateBadge(listing.timeZone.wallClock(listing.scheduledAt)),
+      ],
+    ),
+  );
+}

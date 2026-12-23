@@ -214,6 +214,7 @@ class _PrivateEnrollments extends _Enrollments
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -242,7 +243,7 @@ void main() {
       await _tap(tester, find.text('Gabung'));
       expect(enrollments.privateJoins, [(_viewer.uid, _id)]);
       expect(enrollments.joins, isEmpty);
-      expect(find.text('Titik temu: ${_action.meetingPoint}'), findsOneWidget);
+      expect(find.text('Titik temu\n${_action.meetingPoint}'), findsOneWidget);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -258,7 +259,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Aksi terbuka tidak tersedia.'), findsOneWidget);
-      expect(find.textContaining('Titik temu:'), findsNothing);
+      expect(find.textContaining('Titik temu\n'), findsNothing);
       expect(enrollments.points, [_id]);
     },
   );
@@ -341,7 +342,7 @@ void main() {
       expect(find.text('Gabung'), findsNothing);
       enrollments.enrollment = const WorkPartyEnrollment(2, 0);
       await _tap(tester, find.text('Segarkan aksi'));
-      expect(find.text('Relawan: 0 / 2'), findsOneWidget);
+      expect(find.text('Relawan\n0 / 2'), findsOneWidget);
       expect(enrollments.joins, isEmpty);
       expect(enrollments.points, isEmpty);
       await tester.tap(find.text('Gabung'));
@@ -362,8 +363,8 @@ void main() {
       await _tap(tester, find.text('Periksa pendaftaran di server'));
       expect(enrollments.joins, [(_viewer.uid, _id)]);
       expect(find.text('Sudah bergabung'), findsOneWidget);
-      expect(find.text('Titik temu: Titik temu privat'), findsOneWidget);
-      expect(find.text('Relawan: 1 / 2'), findsOneWidget);
+      expect(find.text('Titik temu\nTitik temu privat'), findsOneWidget);
+      expect(find.text('Relawan\n1 / 2'), findsOneWidget);
       expect(reports.listCalls, isEmpty);
       expect(reports.detailCalls, isEmpty);
       expect(reports.photoCalls, isEmpty);
@@ -390,7 +391,7 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Gabung'));
     expect(find.text('Kuota relawan penuh.'), findsOneWidget);
-    expect(find.text('Relawan: 2 / 2'), findsOneWidget);
+    expect(find.text('Relawan\n2 / 2'), findsOneWidget);
     expect(find.text('Gabung'), findsNothing);
     expect(enrollments.points, isEmpty);
     await _tap(tester, find.text('Segarkan aksi'));
@@ -400,7 +401,7 @@ void main() {
     };
     await _tap(tester, find.text('Gabung'));
     expect(find.text('Pendaftaran sudah tidak tersedia.'), findsOneWidget);
-    expect(find.textContaining('Relawan:'), findsNothing);
+    expect(find.textContaining('Relawan\n'), findsNothing);
     await _tap(tester, find.text('Segarkan aksi'));
     expect(find.text('Aksi terbuka tidak tersedia.'), findsOneWidget);
     expect(enrollments.joins, [(_viewer.uid, _id), (_viewer.uid, _id)]);
@@ -437,7 +438,7 @@ void main() {
       registration.complete(null);
       await tester.pumpAndSettle();
       expect(find.text(_listing.schedule), findsOneWidget);
-      expect(find.text('Relawan: 0 / 2'), findsOneWidget);
+      expect(find.text('Relawan\n0 / 2'), findsOneWidget);
       expect(find.text('Gabung'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(refresh).onPressed, isNotNull);
       expect(enrollments.joins, isEmpty);
@@ -469,12 +470,12 @@ void main() {
       expect(enrollments.points, [_id]);
       expect(find.text(_listing.schedule), findsOneWidget);
       expect(find.text('Sudah bergabung'), findsOneWidget);
-      expect(find.textContaining('Titik temu:'), findsNothing);
+      expect(find.textContaining('Titik temu\n'), findsNothing);
       expect(find.text('Gabung'), findsNothing);
 
       point.complete('Balai warga');
       await tester.pumpAndSettle();
-      expect(find.text('Titik temu: Balai warga'), findsOneWidget);
+      expect(find.text('Titik temu\nBalai warga'), findsOneWidget);
       expect(find.text('Gabung'), findsNothing);
     },
   );
@@ -584,7 +585,7 @@ void main() {
       expect(enrollments.pages, [(_viewer.uid, null), (_viewer.uid, cursor)]);
       expect(enrollments.points, isEmpty);
       await _tap(tester, find.text(_listing.area.label));
-      expect(find.text('Titik temu: Titik temu privat'), findsOneWidget);
+      expect(find.text('Titik temu\nTitik temu privat'), findsOneWidget);
       await _tap(tester, find.text('Kembali ke daftar aksi'));
       enrollments.onPoint = () => point.future;
       await tester.tap(find.text(_listing.area.label));

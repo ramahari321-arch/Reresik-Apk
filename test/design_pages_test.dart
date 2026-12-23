@@ -18,6 +18,8 @@ import 'package:reresik/src/ui/format.dart';
 import 'support/fake_auth_service.dart';
 import 'support/fake_report_services.dart';
 
+import 'package:reresik/src/report/report_detail_screen.dart';
+
 const _user = ReresikUser(
   uid: 'member',
   email: 'sinta@example.test',
@@ -319,11 +321,75 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _openApp(tester, push: _Push());
     expect(tester.takeException(), isNull);
-    for (final tab in ['Aksi Saya', 'Profil']) {
-      await tester.tap(find.text(tab));
+    for (final tab in ['Aksi Saya', 'Profil', 'Peta']) {
+      await tester.tap(find.text(tab).last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: tab);
     }
+    await tester.tap(find.byKey(const ValueKey('navigation-report-button')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Lapor');
+  });
+
+  testWidgets('Detail tiap status muat di layar kecil dengan teks besar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final status in [
+      reportedStatus,
+      awaitingVerificationStatus,
+      cleanupRejectedStatus,
+      cleanupCompletedStatus,
+    ]) {
+      final report = _report(status, 'Puing Bangunan', status, 1);
+      final repository = FakeReportRepository()
+        ..onGet = ((_, _) async => report)
+        ..onPhoto = ((_, _) async => throw StateError('offline'));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReportDetailScreen(
+              key: ValueKey(status),
+              uid: 'member',
+              reportId: report.id,
+              repository: repository,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: status);
+      expect(find.bySemanticsLabel(RegExp('^Tahap . dari 4')), findsOneWidget);
+    }
+  });
+
+  testWidgets('Batal menutup form tanpa menyimpan', (tester) async {
+    final report = _report('x', 'Plastik', reportedStatus, 1);
+    final repository = FakeReportRepository()
+      ..onGet = ((_, _) async => report)
+      ..onPhoto = ((_, _) async => throw StateError('offline'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReportDetailScreen(
+            uid: 'member',
+            reportId: report.id,
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Mulai kerja bakti'));
+    expect(find.text('Simpan aksi privat'), findsOneWidget);
+    await _tap(tester, find.text('Batal'));
+    expect(find.text('Simpan aksi privat'), findsNothing);
+    expect(find.text('Mulai kerja bakti'), findsOneWidget);
+    expect(repository.actionCalls, isEmpty);
   });
 
   test('Sumber yang gagal mempertahankan angka sebelumnya', () async {

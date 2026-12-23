@@ -136,7 +136,7 @@ void main() {
     expect(repository.photoCalls, isEmpty);
     await _tap(tester, find.text('Kategori 7'));
 
-    expect(find.text('Deskripsi: Deskripsi akun member'), findsOneWidget);
+    expect(find.text('Deskripsi\nDeskripsi akun member'), findsOneWidget);
     expect(find.text('Foto laporan tidak dapat dimuat.'), findsOneWidget);
     expect(find.text('Mulai kerja bakti'), findsOneWidget);
     repository.onPhoto = (_, _) async =>
@@ -172,7 +172,7 @@ void main() {
       await tester.tap(find.text('Kategori 7'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Deskripsi: Deskripsi akun member'), findsOneWidget);
+      expect(find.text('Deskripsi\nDeskripsi akun member'), findsOneWidget);
       expect(find.bySemanticsLabel('Memuat foto laporan'), findsOneWidget);
 
       if (signOut) {
@@ -189,7 +189,7 @@ void main() {
       pending.complete(await FakeReportCameraSession().takePhoto());
       await tester.pumpAndSettle();
       expect(find.text('Belum ada laporan'), findsOneWidget);
-      expect(find.text('Deskripsi: Deskripsi akun member'), findsNothing);
+      expect(find.text('Deskripsi\nDeskripsi akun member'), findsNothing);
       expect(find.bySemanticsLabel('Foto sampah'), findsNothing);
       expect(repository.listCalls.last, (uid: 'other', after: null));
     });

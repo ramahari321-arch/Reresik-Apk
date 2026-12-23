@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'simulated_disbursement.dart';
 import '../ui/format.dart';
+import '../ui/components.dart';
 
 class SimulatedDisbursementSection extends StatefulWidget {
   const SimulatedDisbursementSection({
@@ -97,18 +98,16 @@ class _SimulatedDisbursementSectionState
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => SectionCard(
+    icon: Icons.account_balance_outlined,
+    title: 'Pencairan simulasi',
     children: [
-      Text(
-        'Pencairan simulasi',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
       const Text(
         'Catatan administratif saja. Tidak ada uang, saldo, atau transfer nyata. Nominal hanya mencakup donasi simulasi sejak progres tersedia.',
       ),
       if (_loading) const LinearProgressIndicator(),
-      if (_error case final error?) Text(error),
+      if (_error case final error?)
+        NoticeBox(error, tone: NoticeTone.danger, margin: EdgeInsets.zero),
       if (_record case final record?)
         Text(
           'Tercatat simulasi ${formatRupiah(record.amountRupiah)} · ${formatDateTime(record.createdAt.toLocal())}',

@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'report.dart';
+import '../ui/components.dart';
 
 /// Keep the same photo and attempt ID while navigating within the signed-in shell.
 class CleanupEvidenceAttempt extends ChangeNotifier {
@@ -297,23 +298,32 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
     final draft = _attempt.draft;
     final rejection = widget.report.cleanupRejection;
     final canCapture = evidence == null || rejection != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return SectionCard(
+      icon: Icons.photo_camera_outlined,
+      title: 'Bukti pembersihan',
       children: [
-        const SizedBox(height: 16),
-        Text(
-          'Bukti pembersihan',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
         if (_attempt.message case final message?)
-          Semantics(liveRegion: true, child: Text(message)),
+          NoticeBox(message, margin: EdgeInsets.zero),
         if (_error case final error?)
-          Semantics(liveRegion: true, child: Text(error)),
-        if (rejection != null) Text('Catatan penolakan: ${rejection.note}'),
+          NoticeBox(error, tone: NoticeTone.danger, margin: EdgeInsets.zero),
+        if (rejection != null)
+          NoticeBox(
+            'Catatan penolakan: ${rejection.note}',
+            tone: NoticeTone.danger,
+            margin: EdgeInsets.zero,
+          ),
         if (evidence != null) ...[
           ..._distance(evidence.distanceMeters, evidence.accuracyMeters),
-          Text('Foto sesudah: ${formatReportDate(evidence.capturedAt)}'),
-          Text('Bukti dikirim: ${formatReportDate(evidence.submittedAt)}'),
+          InfoRow(
+            Icons.photo_camera_outlined,
+            'Foto sesudah',
+            formatReportDate(evidence.capturedAt),
+          ),
+          InfoRow(
+            Icons.schedule,
+            'Bukti dikirim',
+            formatReportDate(evidence.submittedAt),
+          ),
         ],
         if (_attempt.submitting || _cancelOpen != null || _pairing)
           LinearProgressIndicator(
@@ -324,11 +334,14 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
                 : 'Membuka kamera',
           )
         else if (draft != null && (canCapture || _attempt.attempted)) ...[
-          Image.memory(
-            draft.photo.jpeg,
-            height: 180,
-            fit: BoxFit.contain,
-            semanticLabel: 'Pratinjau foto sesudah',
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              draft.photo.jpeg,
+              height: 220,
+              fit: BoxFit.cover,
+              semanticLabel: 'Pratinjau foto sesudah',
+            ),
           ),
           ..._distance(draft.distanceMeters, draft.accuracyMeters),
           FilledButton(
@@ -364,23 +377,42 @@ class _ReportCleanupSectionState extends State<ReportCleanupSection>
           const Text(
             'Ambil foto sesudah dan GPS di lokasi. Titik bukti tidak dapat digeser.',
           ),
-          FilledButton(
+          FilledButton.icon(
             onPressed: _foreground ? _openCamera : null,
-            child: const Text('Ambil bukti pembersihan'),
+            icon: const Icon(Icons.photo_camera_outlined, size: 20),
+            label: const Text('Ambil bukti pembersihan'),
           ),
         ] else
-          const Text('Bukti dapat diambil setelah jadwal kerja bakti tiba.'),
+          const NoticeBox(
+            'Bukti dapat diambil setelah jadwal kerja bakti tiba.',
+            icon: Icons.schedule,
+            margin: EdgeInsets.zero,
+          ),
       ],
     );
   }
 
   List<Widget> _distance(double meters, double accuracy) => [
-    Text('Jarak dari titik laporan: ${meters.toStringAsFixed(1)} m'),
-    Text('Akurasi GPS bukti: ±${accuracy.toStringAsFixed(1)} m'),
-    Text(
-      meters <= cleanupEvidenceSuitableDistance
-          ? 'Lokasi sesuai (≤50 m).'
-          : 'Lokasi di luar batas (>50 m). Bukti tetap dapat dikirim.',
+    InfoRow(
+      Icons.straighten,
+      'Jarak dari titik laporan',
+      '${meters.toStringAsFixed(1)} m',
     ),
+    InfoRow(
+      Icons.gps_fixed,
+      'Akurasi GPS bukti',
+      '±${accuracy.toStringAsFixed(1)} m',
+    ),
+    meters <= cleanupEvidenceSuitableDistance
+        ? const NoticeBox(
+            'Lokasi sesuai (≤50 m).',
+            tone: NoticeTone.success,
+            margin: EdgeInsets.zero,
+          )
+        : const NoticeBox(
+            'Lokasi di luar batas (>50 m). Bukti tetap dapat dikirim.',
+            tone: NoticeTone.warning,
+            margin: EdgeInsets.zero,
+          ),
   ];
 }

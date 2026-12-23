@@ -7,6 +7,7 @@ import 'work_party_enrollment.dart';
 import 'work_party_link.dart';
 import 'work_party_listing.dart';
 import 'work_party_invitation.dart';
+import '../ui/components.dart';
 
 /// Keep unconfirmed attempts with the signed-in shell when leaving report detail.
 class ReportSharingState extends ChangeNotifier {
@@ -215,11 +216,12 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
       final scheduleIsUpcoming =
           widget.canManageSignups &&
           _state.canPublish(widget.action.scheduledAt);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      return SectionCard(
+        icon: Icons.campaign_outlined,
+        title: 'Berbagi aksi',
         children: [
           if (_state.message case final message?)
-            Semantics(liveRegion: true, child: Text(message)),
+            NoticeBox(message, margin: EdgeInsets.zero),
           if (_state.busy)
             const LinearProgressIndicator(
               semanticsLabel: 'Mengonfirmasi status berbagi',
@@ -457,7 +459,8 @@ class _SendInvitationFormState extends State<_SendInvitationForm> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
     children: [
       const Text('Minta relawan memilih Salin kode akun di Profil.'),
       TextField(
@@ -473,7 +476,7 @@ class _SendInvitationFormState extends State<_SendInvitationForm> {
         child: const Text('Kirim undangan'),
       ),
       if (_message case final message?)
-        Semantics(liveRegion: true, child: Text(message)),
+        NoticeBox(message, margin: EdgeInsets.zero),
     ],
   );
 }

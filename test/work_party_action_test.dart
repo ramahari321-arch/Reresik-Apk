@@ -316,7 +316,7 @@ void main() {
       find.text('Lokasi di luar batas (>50 m). Bukti tetap dapat dikirim.'),
       findsOneWidget,
     );
-    expect(find.text('Akurasi GPS bukti: ±13.5 m'), findsOneWidget);
+    expect(find.text('Akurasi GPS bukti\n±13.5 m'), findsOneWidget);
     await _tap(tester, find.text('Kirim bukti pembersihan'));
     expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
     expect(find.text('Ambil ulang bukti'), findsNothing);
@@ -541,27 +541,27 @@ void main() {
       expect(find.text(_success), findsOneWidget);
       expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
       expect(find.text('Ambil bukti pembersihan'), findsNothing);
-      expect(find.text('Titik temu: Balai warga'), findsOneWidget);
-      expect(find.text('Kuota relawan: 100'), findsOneWidget);
+      expect(find.text('Titik temu\nBalai warga'), findsOneWidget);
+      expect(find.text('Kuota relawan\n100'), findsOneWidget);
       expect(find.text('Foto laporan tidak dapat dimuat.'), findsOneWidget);
       expect(find.text(_start), findsNothing);
       final schedule = request.action.timeZone.formatSchedule(
         request.action.scheduledAt,
       );
-      expect(find.text('Jadwal: $schedule'), findsOneWidget);
+      expect(find.text('Jadwal\n$schedule'), findsOneWidget);
 
       await _tap(tester, find.byTooltip('Kembali ke peta'));
       expect(repository.listCalls, hasLength(1));
-      await _tap(tester, find.text('Segarkan'));
+      await _tap(tester, find.byTooltip('Segarkan'));
       await _tap(tester, find.bySemanticsLabel('Plastik · Aksi Berjalan'));
-      expect(find.text('Jadwal: $schedule'), findsOneWidget);
+      expect(find.text('Jadwal\n$schedule'), findsOneWidget);
       expect(find.text(_success), findsNothing);
       expect(repository.detailCalls, hasLength(2));
 
       await _tap(tester, find.text('Aksi Saya'));
       expect(find.textContaining('Aksi Berjalan ·'), findsOneWidget);
       await _tap(tester, find.text('Plastik'));
-      expect(find.text('Jadwal: $schedule'), findsOneWidget);
+      expect(find.text('Jadwal\n$schedule'), findsOneWidget);
       expect(find.text(_start), findsNothing);
       expect(repository.actionCalls, hasLength(1));
     },
@@ -620,7 +620,7 @@ void main() {
       await _tap(tester, find.text(_check));
       expect(repository.actionChecks.last.action, same(original));
       expect(find.text(_success), findsOneWidget);
-      expect(find.text('Jadwal: 2 Jan 2027, 08:01 WITA'), findsOneWidget);
+      expect(find.text('Jadwal\n2 Jan 2027, 08:01 WITA'), findsOneWidget);
     },
   );
 
@@ -649,9 +649,9 @@ void main() {
 
     expect(find.text(_conflict), findsOneWidget);
     expect(find.widgetWithText(StatusChip, 'Aksi Berjalan'), findsOneWidget);
-    expect(find.text('Jadwal: 3 Mei 2027, 05:00 WIT'), findsOneWidget);
-    expect(find.text('Titik temu: Lapangan'), findsOneWidget);
-    expect(find.text('Kuota relawan: 9'), findsOneWidget);
+    expect(find.text('Jadwal\n3 Mei 2027, 05:00 WIT'), findsOneWidget);
+    expect(find.text('Titik temu\nLapangan'), findsOneWidget);
+    expect(find.text('Kuota relawan\n9'), findsOneWidget);
     expect(find.text(_success), findsNothing);
     expect(find.text(_retry), findsNothing);
     expect(find.text(_start), findsNothing);
