@@ -2,6 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
+/// Dark-to-green header with rounded lower corners, for `flexibleSpace`.
+class HeaderBackground extends StatelessWidget {
+  const HeaderBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [ReresikColors.pine, ReresikColors.primary],
+      ),
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+      boxShadow: [
+        BoxShadow(
+          color: ReresikColors.shadow,
+          blurRadius: 12,
+          offset: Offset(0, 3),
+        ),
+      ],
+    ),
+    child: SizedBox.expand(),
+  );
+}
+
 /// App bar title with the short explanation used by every mockup header.
 class HeaderTitle extends StatelessWidget {
   const HeaderTitle(this.title, {super.key, this.subtitle});
@@ -86,7 +111,7 @@ class StatusChip extends StatelessWidget {
       'Aksi Berjalan' ||
       'Menunggu Verifikasi' => (ReresikColors.softYellow, Color(0xFF6B4A00)),
       'Bukti Ditolak' => (Color(0xFFFBE4E1), Color(0xFF8C2F26)),
-      _ => (ReresikColors.softGreen, ReresikColors.deepGreen),
+      _ => (ReresikColors.softGreen, ReresikColors.primary),
     };
     return DecoratedBox(
       decoration: ShapeDecoration(

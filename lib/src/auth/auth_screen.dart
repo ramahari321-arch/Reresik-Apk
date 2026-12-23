@@ -95,6 +95,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const HeaderBackground(),
         title: const HeaderTitle(
           'Reresik',
           subtitle: 'Aksi kecilmu, perubahan besar untuk lingkungan.',

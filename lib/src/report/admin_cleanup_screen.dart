@@ -273,6 +273,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
     },
     child: Scaffold(
       appBar: AppBar(
+        flexibleSpace: const HeaderBackground(),
         title: const HeaderTitle(
           'Verifikasi pembersihan',
           subtitle: 'Admin · khusus pengelola',

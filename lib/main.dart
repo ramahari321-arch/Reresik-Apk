@@ -11,6 +11,7 @@ import 'src/report/report.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_link.dart';
 import 'src/sharing/work_party_listing.dart';
+import 'src/ui/components.dart';
 import 'src/ui/theme.dart';
 
 Future<void> main() async {
@@ -120,7 +121,10 @@ class _MyAppState extends State<MyApp> {
               onSelectListing: _selectListing,
             )
           : Scaffold(
-              appBar: AppBar(title: const Text('Reresik')),
+              appBar: AppBar(
+                flexibleSpace: const HeaderBackground(),
+                title: const Text('Reresik'),
+              ),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),

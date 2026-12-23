@@ -24,7 +24,13 @@ class _ReresikNavigationBar extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Colors.white,
-              border: Border(top: BorderSide(color: ReresikColors.outline)),
+              boxShadow: [
+                BoxShadow(
+                  color: ReresikColors.shadow,
+                  blurRadius: 14,
+                  offset: Offset(0, -1),
+                ),
+              ],
             ),
           ),
         ),
@@ -91,13 +97,13 @@ class _NavigationTab extends StatelessWidget {
                       child: DecoratedBox(
                         key: const ValueKey('navigation-report-button'),
                         decoration: const BoxDecoration(
-                          color: ReresikColors.primary,
+                          color: ReresikColors.leaf,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Color(0x334F9318),
-                              blurRadius: 10,
-                              offset: Offset(0, 3),
+                              color: ReresikColors.shadow,
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
@@ -123,7 +129,7 @@ class _NavigationTab extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected || isReport ? ReresikColors.deepGreen : color,
+                  color: selected || isReport ? ReresikColors.primary : color,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),

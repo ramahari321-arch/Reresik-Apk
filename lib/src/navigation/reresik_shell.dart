@@ -199,6 +199,7 @@ class _ReresikShellState extends State<ReresikShell> {
       },
       child: Scaffold(
         appBar: AppBar(
+          flexibleSpace: const HeaderBackground(),
           actions: [
             if (widget.onRetryAdmin != null)
               TextButton(

@@ -1,18 +1,24 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
-/// Mockup palette built around the green chosen by the project owner.
+/// Greens chosen by the project owner, each with one job.
 abstract final class ReresikColors {
-  static const primary = Color(0xFF4F9318);
+  static const pine = Color(0xFF1D302C);
 
-  /// Darker shade for small green text, where [primary] is hard to read.
-  static const deepGreen = Color(0xFF3A6C11);
-  static const background = Color(0xFFF7F9F4);
-  static const outline = Color(0xFFDFE8D6);
-  static const softGreen = Color(0xFFEBF4E0);
+  /// Buttons, links and active icons.
+  static const primary = Color(0xFF216F07);
+
+  /// Report button and progress. Too light for small text.
+  static const leaf = Color(0xFF4F9318);
+
+  static const background = Color(0xFFF5F8F2);
+  static const outline = Color(0xFFDCE6D5);
+  static const softGreen = Color(0xFFEAF5D8);
   static const softYellow = Color(0xFFFFF3D7);
   static const yellow = Color(0xFFFFB300);
-  static const text = Color(0xFF1F2A17);
-  static const mutedText = Color(0xFF5C6852);
+  static const text = pine;
+  static const mutedText = Color(0xFF55655F);
+  static const shadow = Color(0x331D302C);
 }
 
 ThemeData reresikTheme() {
@@ -59,8 +65,10 @@ ThemeData reresikTheme() {
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: ReresikColors.primary,
+      // HeaderBackground paints the gradient behind the transparent bar.
+      backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
@@ -74,32 +82,34 @@ ThemeData reresikTheme() {
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
-      elevation: 0,
+      elevation: 3,
+      shadowColor: ReresikColors.shadow,
+      surfaceTintColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: ReresikColors.outline),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),
+        elevation: 3,
+        shadowColor: const Color(0x66216F07),
         shape: rounded,
         textStyle: buttonText,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: ReresikColors.deepGreen,
+        foregroundColor: ReresikColors.primary,
+        backgroundColor: Colors.white,
         shape: rounded,
-        side: const BorderSide(color: ReresikColors.primary),
+        side: const BorderSide(color: ReresikColors.outline, width: 1.5),
         textStyle: buttonText,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: ReresikColors.deepGreen,
+        foregroundColor: ReresikColors.primary,
         textStyle: buttonText,
       ),
     ),
@@ -113,6 +123,7 @@ ThemeData reresikTheme() {
       focusedErrorBorder: inputBorder(colors.error, 2),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: ReresikColors.leaf,
       linearTrackColor: ReresikColors.softGreen,
     ),
   );
