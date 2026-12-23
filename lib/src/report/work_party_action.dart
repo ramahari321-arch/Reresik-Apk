@@ -23,6 +23,11 @@ enum WorkPartyTimeZone {
 
   Duration get _offset => Duration(hours: _hoursAheadOfUtc);
 
+  /// The phone's own zone, or null outside Indonesia.
+  static WorkPartyTimeZone? get current => values
+      .where((zone) => zone._offset == DateTime.now().timeZoneOffset)
+      .firstOrNull;
+
   DateTime? parseSchedule(String date, String time) {
     final day = parseWorkPartyDate(date);
     final timeOfDay = parseWorkPartyTime(time);

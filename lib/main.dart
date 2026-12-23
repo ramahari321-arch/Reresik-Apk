@@ -157,6 +157,9 @@ class _MyAppState extends State<MyApp> {
     final service = widget.auth;
     return MaterialApp(
       title: 'Reresik',
+      locale: const Locale('id'),
+      supportedLocales: const [Locale('id')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) =>
           PublicCardScope(repository: widget.cards, child: child!),
       debugShowCheckedModeBanner: false,

@@ -158,8 +158,11 @@ Future<Uint8List?> _readAndRelease(XFile file, {required bool discard}) async {
 
 Uint8List? _compressPhoto(Uint8List bytes) {
   final decoded = image.decodeImage(bytes);
-  if (decoded == null) return null;
+  return decoded == null ? null : compressReportPhoto(decoded);
+}
 
+/// Upright JPEG without metadata that fits the photo limits.
+Uint8List? compressReportPhoto(image.Image decoded) {
   var photo = image.bakeOrientation(decoded);
   photo.exif = image.ExifData();
   if (photo.width > reportPhotoMaxDimension ||

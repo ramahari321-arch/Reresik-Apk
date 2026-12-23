@@ -735,6 +735,7 @@ class FirebaseReportRepository
       capturedAt: (data['capturedAt'] as Timestamp).toDate(),
       createdAt: (data['createdAt'] as Timestamp).toDate(),
       photoPath: photoPath is String ? photoPath : null,
+      photoFromGallery: data['photoSource'] == 'gallery',
       action: committedAction ?? _readAction(data['action']),
       fundraisingAction:
           committedFundraising ?? _readFundraising(data['action']),
@@ -825,6 +826,7 @@ class FirebaseReportRepository
       'volume': draft.volume.label,
       'description': draft.description,
       'capturedAt': Timestamp.fromDate(draft.photo.capturedAt),
+      if (draft.photo.fromGallery) 'photoSource': 'gallery',
     };
     try {
       // Keep retries explicit so a rejection cannot mask an earlier uncertain commit.

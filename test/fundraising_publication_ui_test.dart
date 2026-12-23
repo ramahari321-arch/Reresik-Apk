@@ -178,14 +178,20 @@ void main() {
       find.widgetWithText(TextFormField, 'Nominal rincian 1 (rupiah)'),
       '50000',
     );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Batas tanggal (DD-MM-YYYY)'),
-      '01-01-2027',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Waktu batas (HH:mm)'),
-      '10:00',
-    );
+    tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Batas tanggal'),
+            )
+            .controller!
+            .text =
+        '01-01-2027';
+    tester
+            .widget<TextFormField>(
+              find.widgetWithText(TextFormField, 'Batas jam'),
+            )
+            .controller!
+            .text =
+        '10:00';
     await tester.ensureVisible(find.text('Zona waktu'));
     await tester.tap(find.text('Zona waktu'));
     await tester.pumpAndSettle();

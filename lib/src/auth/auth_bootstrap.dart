@@ -26,6 +26,7 @@ import '../sharing/public_card.dart';
 import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
+import '../report/device_report_gallery.dart';
 
 Uri? photoGatewayUrl(String value) {
   final uri = Uri.tryParse(value);
@@ -233,6 +234,7 @@ ReportServices? _initializeReports(
   final photos = ReportPhotoClient(photoOrigin, (uid) => _tokenFor(auth, uid));
   return ReportServices(
     camera: DeviceReportCamera(),
+    gallery: DeviceReportGallery(),
     locator: const DeviceReportLocator(),
     repository: FirebaseReportRepository(firestore, photos, events: events),
   );

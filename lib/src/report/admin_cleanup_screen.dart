@@ -17,6 +17,7 @@ import '../ui/format.dart';
 import '../ui/tab_strip.dart';
 import '../ui/theme.dart';
 import 'waste_category_icon.dart';
+import '../ui/photo_viewer.dart';
 
 class AdminCleanupScreen extends StatefulWidget {
   const AdminCleanupScreen({
@@ -493,6 +494,11 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
           'Jarak di luar batas (>50 m).',
           tone: NoticeTone.warning,
         ),
+      if (item.report.photoFromGallery)
+        const NoticeBox(
+          'Foto sebelum dipilih dari galeri, bukan diambil di aplikasi.',
+          tone: NoticeTone.warning,
+        ),
       if (item.report.fundraisingAction != null)
         const NoticeBox(
           'Bukti kampanye dana simulasi. Persetujuan bukti bukan pencairan dana.',
@@ -597,11 +603,7 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
           fit: StackFit.expand,
           children: [
             if (image != null)
-              Semantics(
-                image: true,
-                label: label,
-                child: RawImage(image: image, fit: BoxFit.cover),
-              )
+              ZoomablePhoto(image: image, label: label)
             else if (!_busy)
               const Center(
                 child: Text(

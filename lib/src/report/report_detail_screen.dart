@@ -18,6 +18,7 @@ import '../onboarding/feature_guide.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
 import 'report_mini_map.dart';
+import '../ui/photo_viewer.dart';
 
 class ReportDetailScreen extends StatefulWidget {
   const ReportDetailScreen({
@@ -118,7 +119,15 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   load: () => widget.repository.loadPhoto(widget.uid, report),
                   name: 'foto laporan',
                   label: 'Foto sampah',
-                  caption: report.cleanupEvidence == null ? null : 'Sebelum',
+                  caption: switch ((
+                    report.cleanupEvidence,
+                    report.photoFromGallery,
+                  )) {
+                    (null, false) => null,
+                    (null, true) => 'Dari galeri',
+                    (_, false) => 'Sebelum',
+                    (_, true) => 'Sebelum · galeri',
+                  },
                 ),
                 if (report.cleanupEvidence case final evidence?)
                   _PrivateReportPhoto(
@@ -189,7 +198,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       ),
                       InfoRow(
                         Icons.photo_camera_outlined,
-                        'Waktu foto',
+                        // Not every gallery photo says when it was taken.
+                        report.photoFromGallery
+                            ? 'Waktu foto (perkiraan)'
+                            : 'Waktu foto',
                         formatReportDate(report.capturedAt),
                       ),
                     ],
@@ -405,11 +417,8 @@ class _PrivateReportPhotoState extends State<_PrivateReportPhoto> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Semantics(
-          image: true,
-          label: widget.label,
-          child: RawImage(image: _photo, fit: BoxFit.cover),
-        ),
+        if (_photo case final photo?)
+          ZoomablePhoto(image: photo, label: widget.label),
         if (widget.caption case final caption?)
           Positioned(
             top: 10,

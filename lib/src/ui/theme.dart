@@ -219,6 +219,19 @@ ThemeData reresikTheme(Brightness brightness) {
         color: palette.text,
       ),
     ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: palette.card,
+      surfaceTintColor: Colors.transparent,
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: palette.card,
+      dialBackgroundColor: palette.field,
+      hourMinuteColor: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? palette.softGreen
+            : palette.field,
+      ),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),

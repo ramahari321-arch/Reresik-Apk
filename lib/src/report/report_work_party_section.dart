@@ -4,6 +4,7 @@ import 'report.dart';
 import 'work_party_action.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
+import '../ui/schedule_fields.dart';
 
 class ReportWorkPartySection extends StatefulWidget {
   const ReportWorkPartySection({
@@ -37,7 +38,7 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
   final _time = TextEditingController();
   final _meetingPoint = TextEditingController();
   final _quota = TextEditingController();
-  WorkPartyTimeZone? _timeZone;
+  WorkPartyTimeZone? _timeZone = WorkPartyTimeZone.current;
   WorkPartyAction? _pending;
   bool _editing = false;
   bool _busy = false;
@@ -52,13 +53,11 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
     super.dispose();
   }
 
-  String? _validateDate(String? _) => parseWorkPartyDate(_date.text) == null
-      ? 'Masukkan tanggal yang valid (DD-MM-YYYY).'
-      : null;
+  String? _validateDate(String? _) =>
+      parseWorkPartyDate(_date.text) == null ? 'Pilih tanggal.' : null;
 
-  String? _validateTime(String? _) => parseWorkPartyTime(_time.text) == null
-      ? 'Masukkan waktu yang valid (HH:mm).'
-      : null;
+  String? _validateTime(String? _) =>
+      parseWorkPartyTime(_time.text) == null ? 'Pilih jam.' : null;
 
   Future<void> _save() async {
     if (_busy ||
@@ -209,18 +208,16 @@ class _ReportWorkPartySectionState extends State<ReportWorkPartySection> {
           'Rencana ini hanya terlihat olehmu sampai dibagikan.',
           style: TextStyle(color: ReresikPalette.of(context).mutedText),
         ),
-        TextFormField(
+        DateField(
           controller: _date,
+          label: 'Tanggal',
           enabled: !locked,
-          keyboardType: TextInputType.datetime,
-          decoration: const InputDecoration(labelText: 'Tanggal (DD-MM-YYYY)'),
           validator: _validateDate,
         ),
-        TextFormField(
+        TimeField(
           controller: _time,
+          label: 'Jam',
           enabled: !locked,
-          keyboardType: TextInputType.datetime,
-          decoration: const InputDecoration(labelText: 'Waktu (HH:mm)'),
           validator: _validateTime,
         ),
         DropdownButtonFormField<WorkPartyTimeZone>(

@@ -66,7 +66,7 @@ const Map<String, List<GuideStep>> featureGuides = {
     (
       target: 'lapor-foto',
       title: 'Langkah 1 · Foto',
-      body: 'Ambil foto langsung dari lokasi agar laporan tetap valid.',
+      body: 'Ambil foto sampahnya, atau pilih foto yang sudah ada di galeri.',
     ),
     (
       target: 'lapor-lokasi',

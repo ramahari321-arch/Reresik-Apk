@@ -37,6 +37,7 @@ class _ReportScreenState extends State<ReportScreen>
   Future<void>? _closingCamera;
   ValueNotifier<bool>? _cancelCameraOpen;
   bool _cameraBusy = false;
+  bool _picking = false;
   ReportPhoto? _photo;
   ReportLocation? _gpsFix;
   LatLng? _candidate;
@@ -168,6 +169,30 @@ class _ReportScreenState extends State<ReportScreen>
       }
     } finally {
       if (mounted && _capturingCamera == camera) setState(_discardCamera);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_picking || _cameraBusy || _openingCamera || _camera != null) return;
+    setState(() {
+      _picking = true;
+      _cameraError = null;
+    });
+    try {
+      final photo = await widget.services!.gallery!.pick();
+      if (!mounted || photo == null) return;
+      setState(() {
+        _photo = photo;
+        _reportId = null; // A new photo needs a new immutable path.
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _cameraError = _message(error, 'Foto gagal dibuka. Coba lagi.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
@@ -432,7 +457,7 @@ class _ReportScreenState extends State<ReportScreen>
         'lapor-tinjau',
         child: FilledButton(
           style: largeButtonStyle,
-          onPressed: _cameraBusy || camera != null || _locating
+          onPressed: _cameraBusy || camera != null || _locating || _picking
               ? null
               : _reviewReport,
           child: const Text('Tinjau laporan'),
@@ -463,23 +488,40 @@ class _ReportScreenState extends State<ReportScreen>
         child: const Text('Tutup kamera'),
       ),
     ] else ...[
-      if (photo != null)
-        _photoPreview(photo)
-      else
+      if (photo != null) ...[
+        _photoPreview(photo),
+        if (photo.fromGallery)
+          Text(
+            'Dari galeri · ${formatReportDate(photo.capturedAt)}',
+            style: TextStyle(color: ReresikPalette.of(context).mutedText),
+          ),
+      ] else
         Text(
-          'Foto langsung dari lokasi, bukan dari galeri.',
+          widget.services!.gallery == null
+              ? 'Ambil foto langsung di lokasi.'
+              : 'Ambil foto langsung, atau pilih foto yang sudah ada.',
           style: TextStyle(color: ReresikPalette.of(context).mutedText),
         ),
       GuideTarget(
         'lapor-foto',
         child: OutlinedButton.icon(
-          onPressed: _openingCamera || _cameraBusy || _locating
+          onPressed: _openingCamera || _cameraBusy || _locating || _picking
               ? null
               : _openCamera,
           icon: const Icon(Icons.photo_camera_outlined, size: 20),
           label: Text(photo == null ? 'Buka kamera' : 'Ambil ulang foto'),
         ),
       ),
+      if (widget.services!.gallery != null)
+        OutlinedButton.icon(
+          onPressed: _openingCamera || _cameraBusy || _locating || _picking
+              ? null
+              : _pickPhoto,
+          icon: const Icon(Icons.photo_library_outlined, size: 20),
+          label: const Text('Pilih dari galeri'),
+        ),
+      if (_picking)
+        const LinearProgressIndicator(semanticsLabel: 'Membuka galeri'),
       if (_cameraBusy) ...[
         const LinearProgressIndicator(semanticsLabel: 'Menyiapkan foto'),
         TextButton(
@@ -683,6 +725,12 @@ class _ReportScreenState extends State<ReportScreen>
         ),
         InfoRow(Icons.inventory_2_outlined, 'Volume', draft.volume.label),
         InfoRow(Icons.notes, 'Deskripsi', draft.description),
+        if (draft.photo.fromGallery)
+          InfoRow(
+            Icons.photo_library_outlined,
+            'Sumber foto',
+            'Galeri · ${formatReportDate(draft.photo.capturedAt)}',
+          ),
         InfoRow(
           Icons.location_on_outlined,
           'Sumber lokasi',

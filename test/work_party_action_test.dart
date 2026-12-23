@@ -21,8 +21,8 @@ const _check = 'Periksa laporan di server';
 const _success = 'Aksi privat tersimpan.';
 const _conflict =
     'Laporan ini sudah memiliki aksi berbeda. Aksi tersimpan ditampilkan.';
-const _date = 'Tanggal (DD-MM-YYYY)';
-const _time = 'Waktu (HH:mm)';
+const _date = 'Tanggal';
+const _time = 'Jam';
 const _meetingPoint = 'Titik temu';
 const _quota = 'Kuota relawan (1–100)';
 
@@ -87,7 +87,12 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Future<void> _enter(WidgetTester tester, String label, String value) async {
   final field = _field(label);
   await tester.ensureVisible(field);
-  await tester.enterText(field, value);
+  if (tester.widget<TextField>(field).readOnly) {
+    // Filled by a picker, which has its own tests.
+    tester.widget<TextField>(field).controller!.text = value;
+  } else {
+    await tester.enterText(field, value);
+  }
   await tester.pumpAndSettle();
 }
 
@@ -466,12 +471,13 @@ void main() {
       await _enter(tester, _quota, '2.5');
       await _tap(tester, find.text(_save));
 
+      expect(find.text('Pilih tanggal.'), findsOneWidget);
+      expect(find.text('Pilih jam.'), findsOneWidget);
+      // Filled in from the phone where that zone is Indonesian.
       expect(
-        find.text('Masukkan tanggal yang valid (DD-MM-YYYY).'),
-        findsOneWidget,
+        find.text('Pilih zona waktu.'),
+        WorkPartyTimeZone.current == null ? findsOneWidget : findsNothing,
       );
-      expect(find.text('Masukkan waktu yang valid (HH:mm).'), findsOneWidget);
-      expect(find.text('Pilih zona waktu.'), findsOneWidget);
       expect(find.text('Isi titik temu (1–160 karakter).'), findsOneWidget);
       expect(
         find.text('Isi kuota dengan bilangan bulat 1–100.'),

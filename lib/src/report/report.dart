@@ -63,10 +63,13 @@ List<Widget> reportGpsAccuracy(ReportLocation location) => [
 ];
 
 class ReportPhoto {
-  const ReportPhoto(this.jpeg, this.capturedAt);
+  const ReportPhoto(this.jpeg, this.capturedAt, {this.fromGallery = false});
 
   final Uint8List jpeg;
   final DateTime capturedAt;
+
+  /// Chosen from the phone instead of taken in the app.
+  final bool fromGallery;
 }
 
 class ReportDraft {
@@ -96,6 +99,7 @@ class SavedReport {
     required this.capturedAt,
     required this.createdAt,
     required this.photoPath,
+    this.photoFromGallery = false,
     this.action,
     this.fundraisingAction,
     this.fundraisingListingId,
@@ -113,6 +117,7 @@ class SavedReport {
   final DateTime capturedAt;
   final DateTime createdAt;
   final String? photoPath;
+  final bool photoFromGallery;
   final WorkPartyAction? action;
   final FundraisingAction? fundraisingAction;
   final String? fundraisingListingId;
@@ -233,6 +238,11 @@ abstract interface class ReportCameraSession {
   Future<void> close();
 }
 
+abstract interface class ReportGallery {
+  /// Null when the user closes the gallery without choosing.
+  Future<ReportPhoto?> pick();
+}
+
 abstract interface class ReportLocator {
   Future<ReportLocation> locate();
   Future<void> prepareEvidenceLocation();
@@ -279,8 +289,11 @@ class ReportServices {
     required this.camera,
     required this.locator,
     required this.repository,
+    this.gallery,
   });
 
+  /// Only for the first photo; cleanup evidence always needs the camera.
+  final ReportGallery? gallery;
   final ReportCamera camera;
   final ReportLocator locator;
   final ReportRepository repository;

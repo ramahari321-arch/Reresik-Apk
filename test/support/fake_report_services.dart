@@ -18,6 +18,13 @@ class FakeReportCamera implements ReportCamera {
   }
 }
 
+class FakeReportGallery implements ReportGallery {
+  Future<ReportPhoto?> Function()? onPick;
+
+  @override
+  Future<ReportPhoto?> pick() async => onPick == null ? null : onPick!();
+}
+
 class FakeReportCameraSession implements ReportCameraSession {
   bool closed = false;
   Future<ReportPhoto> Function()? onCapture;

@@ -11,6 +11,7 @@ import '../ui/components.dart';
 import '../ui/theme.dart';
 import '../sharing/public_card.dart';
 import '../sharing/public_card_editor.dart';
+import '../ui/schedule_fields.dart';
 
 class ReportFundraisingSection extends StatefulWidget {
   const ReportFundraisingSection({
@@ -54,7 +55,7 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
   final _target = TextEditingController();
   final _descriptions = <TextEditingController>[TextEditingController()];
   final _amounts = <TextEditingController>[TextEditingController()];
-  WorkPartyTimeZone? _zone;
+  WorkPartyTimeZone? _zone = WorkPartyTimeZone.current;
   FundraisingAction? _pending;
   bool _editing = false;
   bool _busy = false;
@@ -490,25 +491,19 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
               ),
           ],
         ),
-        TextFormField(
+        DateField(
           controller: _date,
+          label: 'Batas tanggal',
           enabled: !locked,
-          keyboardType: TextInputType.datetime,
-          decoration: const InputDecoration(
-            labelText: 'Batas tanggal (DD-MM-YYYY)',
-          ),
-          validator: (value) => parseWorkPartyDate(value ?? '') == null
-              ? 'Masukkan tanggal valid (DD-MM-YYYY).'
-              : null,
+          validator: (value) =>
+              parseWorkPartyDate(value ?? '') == null ? 'Pilih tanggal.' : null,
         ),
-        TextFormField(
+        TimeField(
           controller: _time,
+          label: 'Batas jam',
           enabled: !locked,
-          keyboardType: TextInputType.datetime,
-          decoration: const InputDecoration(labelText: 'Waktu batas (HH:mm)'),
-          validator: (value) => parseWorkPartyTime(value ?? '') == null
-              ? 'Masukkan waktu valid (HH:mm).'
-              : null,
+          validator: (value) =>
+              parseWorkPartyTime(value ?? '') == null ? 'Pilih jam.' : null,
         ),
         DropdownButtonFormField<WorkPartyTimeZone>(
           initialValue: _zone,

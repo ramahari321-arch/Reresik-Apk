@@ -11,7 +11,8 @@ service cloud.firestore {
     function validReport(data, reportId) {
       let fields = ['uid', 'photoPath', 'latitude', 'longitude', 'accuracy',
         'category', 'volume', 'description', 'capturedAt', 'createdAt', 'status'];
-      return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
+      return data.keys().hasOnly(fields.concat(['photoSource'])) && data.keys().hasAll(fields)
+        && (!('photoSource' in data) || data.photoSource == 'gallery')
         && data.uid == request.auth.uid
         && data.photoPath == 'reports/' + request.auth.uid + '/' + reportId + '/before.jpg'
         && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
