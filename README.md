@@ -167,6 +167,9 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
 
 ## Sambungkan ke Firebase cloud
 
+Langkah lengkap, termasuk gateway foto Supabase, akun admin, dan batas gratis,
+ada di [`docs/persiapan-cloud.md`](docs/persiapan-cloud.md).
+
 1. Buat atau pilih proyek di Firebase Console, lalu aktifkan **Authentication > Sign-in method > Email/Password**.
 2. Daftarkan aplikasi Android dengan application ID `com.example.reresik`, atau buat aplikasi Web untuk uji browser. Ambil konfigurasi klien dari aplikasi yang sesuai dengan target.
 3. Buat file `firebase.local.json` di luar repo. Isi dengan nilai dari konfigurasi aplikasi, bukan kunci service account:
@@ -188,9 +191,11 @@ Gunakan akun uji. Data lokal hilang saat emulator dihentikan kecuali diekspor.
    `/v1/reports/...`. Tanpa URL valid, unggah/baca foto
    tetap gagal tertutup; aplikasi tidak memakai Storage SDK sebagai cadangan.
    Gateway yang ada di `photo_service/` **hanya emulator** dan tidak dapat
-   dipakai sebagai gateway cloud. Jangan isi URL ini sebelum gateway produksi
-   teruji dan mendapat izin deploy. URL tidak memberi izin deploy atau build.
-5. Tinjau dan terbitkan `firestore.rules` dan `storage.rules` ke proyek tujuan.
+   dipakai sebagai gateway cloud; gateway cloud ada di
+   `supabase/functions/photo/`. Jangan isi URL ini sebelum gateway itu
+   teruji di cloud dan mendapat izin deploy. URL tidak memberi izin deploy atau build.
+5. Tinjau dan terbitkan `firestore.rules` ke proyek tujuan. `storage.rules`
+   hanya untuk emulator dan tidak perlu diterbitkan.
    Kerja bakti memerlukan `firestore.rules` yang mengizinkan transisi status
     dan berbagi satu kali, pembukaan pendaftaran, dan gabung. Emulator memakai
     aturan dari `firebase.json`.
