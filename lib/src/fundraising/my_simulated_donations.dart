@@ -4,6 +4,7 @@ import 'simulated_donation_history.dart';
 import '../ui/format.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
+import '../sharing/public_card.dart';
 
 class MySimulatedDonations extends StatefulWidget {
   const MySimulatedDonations({
@@ -123,11 +124,14 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
                             ),
                           ListTile(
                             leading: const IconTile(Icons.savings_outlined),
-                            title: const Text(
-                              'Donasi simulasi',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w500,
+                            title: PublicCardBuilder(
+                              listingId: item.listingId,
+                              builder: (context, card) => Text(
+                                card?.title ?? 'Donasi simulasi',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                             subtitle: Text(

@@ -179,17 +179,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       ),
                     ),
                   ),
-                  if (report.fundraisingListingId != null &&
-                      widget.disbursements != null)
-                    SimulatedDisbursementSection(
-                      key: ValueKey((
-                        report.id,
-                        widget.uid,
-                        widget.disbursements,
-                      )),
-                      reportId: report.id,
-                      repository: widget.disbursements!,
-                    ),
                   InfoCard(
                     rows: [
                       InfoRow(Icons.notes, 'Deskripsi', report.description),
@@ -240,12 +229,25 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     onReport: _acceptUpdate,
                     publications: widget.fundraisingListings,
                   ),
+                  if (report.fundraisingListingId != null &&
+                      widget.disbursements != null)
+                    SimulatedDisbursementSection(
+                      key: ValueKey((
+                        report.id,
+                        widget.uid,
+                        widget.disbursements,
+                      )),
+                      reportId: report.id,
+                      repository: widget.disbursements!,
+                    ),
                   if (widget.sharing != null)
                     if (report.action case final action?) ...[
                       ReportSharingSection(
                         state: widget.sharing!(),
                         action: action,
                         enrollments: widget.enrollments,
+                        loadPhoto: () =>
+                            widget.repository.loadPhoto(widget.uid, report),
                         canManageSignups:
                             report.status == actionInProgressStatus,
                       ),

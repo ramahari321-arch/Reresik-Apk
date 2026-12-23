@@ -7,6 +7,7 @@ import 'simulated_donation.dart';
 import '../ui/format.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
+import '../sharing/public_card.dart';
 
 class FundraisingListingDetail extends StatefulWidget {
   const FundraisingListingDetail({
@@ -158,14 +159,23 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
     return ListView(
       padding: pagePadding(context),
       children: [
-        const Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Pill('Galang dana'),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Ringkasan galang dana',
-          style: Theme.of(context).textTheme.titleLarge,
+        PublicCardBuilder(
+          listingId: widget.id,
+          builder: (context, card) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (card?.photo case final photo?) ...[
+                PublicCardHero(photo),
+                const SizedBox(height: 16),
+              ],
+              const Pill('Galang dana'),
+              const SizedBox(height: 10),
+              Text(
+                card?.title ?? 'Ringkasan galang dana',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         if (_loading)

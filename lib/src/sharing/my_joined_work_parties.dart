@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'work_party_card.dart';
 import 'work_party_enrollment.dart';
 import '../ui/components.dart';
+import 'public_card.dart';
 
 class MyJoinedWorkParties extends StatefulWidget {
   const MyJoinedWorkParties({
@@ -124,10 +125,15 @@ class _MyJoinedWorkPartiesState extends State<MyJoinedWorkParties> {
                         'berkontribusi.',
                   ),
                 for (final registration in _registrations)
-                  WorkPartyCard(
-                    listing: registration.listing,
-                    joined: true,
-                    onTap: () => setState(() => _selected = registration),
+                  PublicCardBuilder(
+                    key: ValueKey(registration.listing.id),
+                    listingId: registration.listing.id,
+                    builder: (context, card) => WorkPartyCard(
+                      listing: registration.listing,
+                      card: card,
+                      joined: true,
+                      onTap: () => setState(() => _selected = registration),
+                    ),
                   ),
                 if (next != null)
                   Align(

@@ -9,6 +9,8 @@ import 'work_party_action.dart';
 import '../ui/format.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
+import '../sharing/public_card.dart';
+import '../sharing/public_card_editor.dart';
 
 class ReportFundraisingSection extends StatefulWidget {
   const ReportFundraisingSection({
@@ -369,8 +371,16 @@ class _ReportFundraisingSectionState extends State<ReportFundraisingSection> {
       NoticeBox(message, margin: EdgeInsets.zero),
     if (_publicationBusy)
       const LinearProgressIndicator(semanticsLabel: 'Memeriksa publikasi'),
-    if (_listingId != null)
+    if (_listingId case final id?) ...[
       const Text('Ringkasan kampanye telah terbit untuk akun lain.'),
+      PublicCardEditor(
+        key: ValueKey(('card', id)),
+        listingId: id,
+        kind: PublicCardKind.fundraising,
+        audience: 'semua akun yang masuk',
+        loadPhoto: () => widget.repository.loadPhoto(widget.uid, widget.report),
+      ),
+    ],
     if (!_publicationBusy && !_publicationChecked)
       OutlinedButton(
         onPressed: _checkPublication,

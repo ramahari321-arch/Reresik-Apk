@@ -12,6 +12,7 @@ import 'src/notification/app_notification.dart';
 import 'src/notification/push_service.dart';
 import 'src/onboarding/intro_setting.dart';
 import 'src/report/report.dart';
+import 'src/sharing/public_card.dart';
 import 'src/sharing/work_party_enrollment.dart';
 import 'src/sharing/work_party_invitation.dart';
 import 'src/sharing/work_party_link.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
         disbursements: services.disbursements,
         notifications: services.notifications,
         push: services.push,
+        cards: services.cards,
         summary: AccountSummaryLoader(
           reports: services.reports?.repository,
           enrollments: services.enrollments,
@@ -79,6 +81,7 @@ class MyApp extends StatefulWidget {
     this.disbursements,
     this.notifications,
     this.push,
+    this.cards,
     this.summary,
     this.initialListingId,
     this.setupMessage,
@@ -99,6 +102,9 @@ class MyApp extends StatefulWidget {
   final SimulatedDisbursementRepository? disbursements;
   final NotificationFeed? notifications;
   final PushService? push;
+
+  /// Titles and photos owners chose to publish.
+  final PublicCardRepository? cards;
 
   /// Null hides the totals on Beranda, Aksi Saya and Profil.
   final AccountSummaryLoader? summary;
@@ -151,6 +157,8 @@ class _MyAppState extends State<MyApp> {
     final service = widget.auth;
     return MaterialApp(
       title: 'Reresik',
+      builder: (context, child) =>
+          PublicCardScope(repository: widget.cards, child: child!),
       debugShowCheckedModeBanner: false,
       theme: reresikTheme(Brightness.light),
       darkTheme: reresikTheme(Brightness.dark),

@@ -148,6 +148,14 @@ panduan menyorot tombol di tiap halaman saat pertama dibuka. Keduanya dicatat di
 HP dan bisa diulang lewat **Profil > Lihat ulang panduan**. Foto di
 `assets/photos/` dibuat dengan AI.
 
+## Judul dan foto publik
+
+Setelah membagikan aksi atau kampanye, pemilik dapat memberi judul dan memilih
+apakah foto laporan ikut tampil. Foto publik adalah salinan kecil (640 piksel,
+paling besar 100 KB, tanpa metadata) di `publicCards/{listingId}`; foto asli tetap
+di bucket privat. Mematikan foto menghapus salinannya. Rules diuji dengan
+`test/emulator/card-rules.cjs`.
+
 ## Notifikasi
 
 Lonceng di **Beranda** membuka daftar notifikasi: bukti disetujui atau ditolak,

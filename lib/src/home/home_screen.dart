@@ -13,6 +13,7 @@ import '../sharing/work_party_listing.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/theme.dart';
+import '../sharing/public_card.dart';
 
 enum _Kind {
   all('Semua', Icons.tune),
@@ -68,6 +69,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<WorkPartyListing> _listings = [];
   List<FundraisingListing> _campaigns = [];
   Map<String, WorkPartyEnrollment> _enrollments = {};
+  Map<String, PublicCard> _cards = {};
+  int _generation = 0;
   bool _loading = false;
   bool _listingsFailed = false;
   bool _campaignsFailed = false;
@@ -96,11 +99,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _listings = [];
       _campaigns = [];
       _enrollments = {};
+      _cards = {};
+      _generation++;
     });
     await Future.wait([_loadListings(), _loadCampaigns()]);
     if (!mounted) return;
     setState(() => _loading = false);
     unawaited(_loadEnrollments());
+    unawaited(_loadCards());
   }
 
   // Each list appears on its own, so one failure does not hide the other.
@@ -147,6 +153,29 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && !_loading) setState(() => _enrollments = found);
   }
 
+  /// Titles and photos are extra as well, and appear as they arrive.
+  Future<void> _loadCards() async {
+    final repository = PublicCardScope.of(context);
+    if (repository == null) return;
+    final generation = _generation;
+    final ids = [
+      for (final listing in _listings) listing.id,
+      for (final campaign in _campaigns) campaign.id,
+    ];
+    await Future.wait([
+      for (final id in ids)
+        () async {
+          try {
+            final card = await repository.get(id);
+            if (!mounted || card == null || generation != _generation) return;
+            setState(() => _cards[id] = card);
+          } catch (error) {
+            debugPrint('Public card unavailable: ${error.runtimeType}');
+          }
+        }(),
+    ]);
+  }
+
   void _hidePast() {
     if (!mounted) return;
     _expiration?.cancel();
@@ -179,7 +208,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_kind == _Kind.fundraising) return const [];
     final shown = [
       for (final listing in _listings)
-        if (_matches(['Kerja bakti', listing.area.label, listing.schedule]))
+        if (_matches([
+          'Kerja bakti',
+          ?_cards[listing.id]?.title,
+          listing.area.label,
+          listing.schedule,
+        ]))
           listing,
     ];
     // An unknown count sorts last rather than looking like the greatest need.
@@ -199,6 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final campaign in _campaigns)
         if (_matches([
           'Galang dana',
+          ?_cards[campaign.id]?.title,
           'Target ${formatRupiah(campaign.targetRupiah)}',
           campaign.deadline,
         ]))
@@ -248,7 +283,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       'search',
                       child: SearchField(
                         controller: _query,
-                        hint: 'Cari wilayah, tanggal, atau target',
+                        hint: 'Cari kerja bakti atau kampanye',
                         onChanged: () => setState(() {}),
                       ),
                     ),
@@ -326,7 +361,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 8),
                       for (final campaign in campaigns)
                         _CampaignRow(
+                          key: ValueKey(campaign.id),
                           campaign: campaign,
+                          card: _cards[campaign.id],
                           onTap: () => widget.onOpenCampaign(campaign.id),
                         ),
                     ],
@@ -353,6 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Widget card(bool joined) => WorkPartyCard(
       listing: listing,
       enrollment: _enrollments[listing.id],
+      card: _cards[listing.id],
       joined: joined,
       onTap: () => widget.onOpenListing(listing.id),
     );
@@ -455,9 +493,15 @@ class _SummaryLine extends StatelessWidget {
 }
 
 class _CampaignRow extends StatelessWidget {
-  const _CampaignRow({required this.campaign, required this.onTap});
+  const _CampaignRow({
+    super.key,
+    required this.campaign,
+    required this.card,
+    required this.onTap,
+  });
 
   final FundraisingListing campaign;
+  final PublicCard? card;
   final VoidCallback onTap;
 
   @override
@@ -474,19 +518,37 @@ class _CampaignRow extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const IconTile(Icons.savings_outlined, size: 48),
+                if (card?.photo case final photo?)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox.square(
+                      dimension: 84,
+                      child: PublicCardPhoto(photo, label: 'Foto lokasi'),
+                    ),
+                  )
+                else
+                  const IconTile(Icons.savings_outlined, size: 48),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Target ${formatRupiah(campaign.targetRupiah)}',
+                        card?.title ??
+                            'Target ${formatRupiah(campaign.targetRupiah)}',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      if (card != null)
+                        Text(
+                          'Target ${formatRupiah(campaign.targetRupiah)}',
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 13,
+                          ),
+                        ),
                       if (progress != null) ...[
                         const SizedBox(height: 10),
                         ThinProgress(

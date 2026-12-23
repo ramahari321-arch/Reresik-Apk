@@ -21,7 +21,7 @@ const Map<String, List<GuideStep>> featureGuides = {
     (
       target: 'search',
       title: 'Cari aksi',
-      body: 'Ketik wilayah, tanggal, atau target dana untuk menemukan aksi.',
+      body: 'Ketik judul, wilayah, atau tanggal untuk menemukan aksi.',
     ),
     (
       target: 'filters',

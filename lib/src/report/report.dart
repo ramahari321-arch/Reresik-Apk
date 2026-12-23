@@ -21,7 +21,8 @@ enum WasteCategory {
   organic('Organik'),
   plastic('Plastik'),
   construction('Puing Bangunan'),
-  hazardous('Berbahaya');
+  hazardous('Berbahaya'),
+  mixed('Campuran');
 
   const WasteCategory(this.label);
 

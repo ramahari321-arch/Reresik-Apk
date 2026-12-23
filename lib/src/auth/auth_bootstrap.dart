@@ -22,6 +22,7 @@ import '../report/report.dart';
 import '../report/report_photo_client.dart';
 import '../sharing/firebase_work_party_enrollment_repository.dart';
 import '../sharing/firebase_work_party_listing_repository.dart';
+import '../sharing/public_card.dart';
 import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
@@ -52,6 +53,7 @@ Future<
     SimulatedDisbursementRepository? disbursements,
     NotificationFeed? notifications,
     PushService? push,
+    PublicCardRepository? cards,
   })
 >
 initializeFirebase() async {
@@ -91,6 +93,7 @@ initializeFirebase() async {
       enrollments: enrollments,
       notifications: _notifications(reports, listings, enrollments),
       push: null,
+      cards: firestore == null ? null : FirebasePublicCardRepository(firestore),
       fundraisingListings: firestore == null
           ? null
           : FirebaseFundraisingListingRepository(firestore),
@@ -159,6 +162,7 @@ initializeFirebase() async {
     listings: listings,
     enrollments: enrollments,
     notifications: _notifications(reports, listings, enrollments),
+    cards: firestore == null ? null : FirebasePublicCardRepository(firestore),
     push: firestore == null
         ? null
         : await DevicePushService.start(

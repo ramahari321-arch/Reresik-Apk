@@ -8,6 +8,8 @@ import 'work_party_link.dart';
 import 'work_party_listing.dart';
 import 'work_party_invitation.dart';
 import '../ui/components.dart';
+import 'public_card.dart';
+import 'public_card_editor.dart';
 
 /// Keep unconfirmed attempts with the signed-in shell when leaving report detail.
 class ReportSharingState extends ChangeNotifier {
@@ -144,6 +146,7 @@ class ReportSharingSection extends StatefulWidget {
     required this.state,
     required this.action,
     this.enrollments,
+    this.loadPhoto,
     this.canManageSignups = true,
   });
 
@@ -151,6 +154,9 @@ class ReportSharingSection extends StatefulWidget {
   final WorkPartyAction action;
   final WorkPartyEnrollmentRepository? enrollments;
   final bool canManageSignups;
+
+  /// Reads the private report photo for the optional public copy.
+  final Future<Uint8List> Function()? loadPhoto;
 
   @override
   State<ReportSharingSection> createState() => _ReportSharingSectionState();
@@ -254,6 +260,15 @@ class _ReportSharingSectionState extends State<ReportSharingSection> {
                 publication.invitationOnly
                     ? 'Aksi khusus undangan: ${listing.area.label}'
                     : 'Aksi terbuka dibagikan: ${listing.area.label}',
+              ),
+              PublicCardEditor(
+                key: ValueKey(('card', listing.id)),
+                listingId: listing.id,
+                kind: PublicCardKind.workParty,
+                audience: publication.invitationOnly
+                    ? 'akun yang diundang'
+                    : 'semua akun yang masuk',
+                loadPhoto: widget.loadPhoto,
               ),
               if (publication.invitationOnly &&
                   scheduleIsUpcoming &&

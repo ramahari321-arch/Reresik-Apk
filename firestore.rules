@@ -17,7 +17,7 @@ service cloud.firestore {
         && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
         && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
         && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 40075000
-        && data.category in ['Organik', 'Plastik', 'Puing Bangunan', 'Berbahaya']
+        && data.category in ['Organik', 'Plastik', 'Puing Bangunan', 'Berbahaya', 'Campuran']
         && data.volume in ['Kecil', 'Sedang', 'Besar']
         && data.description is string && data.description == data.description.trim()
         && data.description.size() > 0 && data.description.size() <= 500
@@ -510,6 +510,52 @@ service cloud.firestore {
         && createsPrivateSummary(listingId, request.resource.data);
       allow delete: if request.auth != null && validListingId(listingId)
         && ownsPrivateListing(listingId);
+    }
+
+    // Title and optional small photo the owner chose to show with a listing.
+    // The original photo stays in private storage.
+    match /publicCards/{listingId} {
+      function ownsWorkParty() {
+        return ownsPublication(get(listingLinkPath(listingId)).data.reportId, listingId);
+      }
+
+      function ownsCampaign() {
+        let reportId = get(fundraisingLinkPath(listingId)).data.reportId;
+        return ownsId(reportId)
+          && get(reportPath(reportId)).data.fundraisingListingId == listingId;
+      }
+
+      function ownsCard(kind) {
+        return kind == 'kerja_bakti' ? ownsWorkParty()
+          : kind == 'galang_dana' && ownsCampaign();
+      }
+
+      function validCard(data) {
+        return data.keys().hasOnly(['kind', 'title', 'photo', 'updatedAt'])
+          && data.keys().hasAll(['kind', 'title', 'updatedAt'])
+          && data.title is string && data.title == data.title.trim()
+          && data.title.size() > 0 && data.title.size() <= 80
+          && data.title.toUtf8().size() <= 320
+          && (!('photo' in data) || data.photo is bytes
+            && data.photo.size() > 0 && data.photo.size() <= 100000)
+          && data.updatedAt == request.time;
+      }
+
+      // A withdrawn work party hides its card from everyone but the owner
+      // and the people who already joined.
+      function canSeeWorkParty() {
+        return exists(/databases/$(database)/documents/workPartyListings/$(listingId))
+          || exists(invitationPath(request.auth.uid, listingId))
+          || exists(/databases/$(database)/documents/users/$(request.auth.uid)/workPartyRegistrations/$(listingId))
+          || ownsWorkParty();
+      }
+
+      allow get: if request.auth != null && validListingId(listingId)
+        && (resource == null || resource.data.kind == 'galang_dana' || canSeeWorkParty());
+      allow create, update: if request.auth != null && validListingId(listingId)
+        && validCard(request.resource.data) && ownsCard(request.resource.data.kind);
+      allow delete: if request.auth != null && validListingId(listingId)
+        && ownsCard(resource.data.kind);
     }
 
     // Firebase installation IDs. Only the gateway lists them, through the

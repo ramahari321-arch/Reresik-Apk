@@ -7,6 +7,7 @@ import 'work_party_invitation.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/theme.dart';
+import 'public_card.dart';
 
 class MyWorkPartyInvitations extends StatefulWidget {
   const MyWorkPartyInvitations({
@@ -171,28 +172,32 @@ class _InvitationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReresikPalette.of(context);
-    return WorkPartyCard(
-      listing: invitation.listing,
-      onTap: onOpen,
-      label: Row(
-        children: [
-          Icon(Icons.mail_outline, size: 16, color: palette.onSoftGreen),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Kamu diundang · ${formatRelative(invitation.invitedAt)}',
-              style: TextStyle(
-                color: palette.onSoftGreen,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
+    return PublicCardBuilder(
+      listingId: invitation.listing.id,
+      builder: (context, card) => WorkPartyCard(
+        listing: invitation.listing,
+        card: card,
+        onTap: onOpen,
+        label: Row(
+          children: [
+            Icon(Icons.mail_outline, size: 16, color: palette.onSoftGreen),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Kamu diundang · ${formatRelative(invitation.invitedAt)}',
+                style: TextStyle(
+                  color: palette.onSoftGreen,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      action: OutlinedButton(
-        onPressed: onOpen,
-        child: const Text('Lihat detail'),
+          ],
+        ),
+        action: OutlinedButton(
+          onPressed: onOpen,
+          child: const Text('Lihat detail'),
+        ),
       ),
     );
   }
