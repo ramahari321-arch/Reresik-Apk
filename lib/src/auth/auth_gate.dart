@@ -10,6 +10,7 @@ import '../fundraising/simulated_disbursement.dart';
 import '../navigation/reresik_shell.dart';
 import '../notification/app_notification.dart';
 import '../notification/push_service.dart';
+import '../onboarding/onboarding.dart';
 import '../report/admin_cleanup_screen.dart';
 import '../report/cleanup_review.dart';
 import '../report/report.dart';
@@ -310,6 +311,18 @@ class _AccountPanelState extends State<_AccountPanel> {
     }
   }
 
+  void _openIntroduction() {
+    final navigator = Navigator.of(context);
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              OnboardingScreen(onDone: navigator.pop, doneLabel: 'Selesai'),
+        ),
+      ),
+    );
+  }
+
   Future<void> _signOut() async {
     setState(() => _busy = true);
     try {
@@ -343,6 +356,10 @@ class _AccountPanelState extends State<_AccountPanel> {
         OutlinedButton(
           onPressed: _busy ? null : _copyAccountCode,
           child: const Text('Salin kode akun'),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : _openIntroduction,
+          child: const Text('Lihat tutorial lagi'),
         ),
         OutlinedButton(
           onPressed: _busy ? null : _signOut,
