@@ -2,14 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:reresik/src/fundraising/fundraising_feed.dart';
 import 'package:reresik/src/fundraising/fundraising_listing.dart';
+import 'package:reresik/src/fundraising/fundraising_progress.dart';
 import 'package:reresik/src/fundraising/simulated_donation.dart';
 import 'package:reresik/src/report/work_party_action.dart';
+import 'package:reresik/src/ui/count_up.dart';
 
 const _id = 'ABCDEFGHIJKLMNOPQRST';
 const _uid = 'donor';
 
 class _Listings implements FundraisingListingRepository {
-  final listing = FundraisingListing(
+  int reads = 0;
+  Duration delay = Duration.zero;
+  FundraisingListing listing = FundraisingListing(
     id: _id,
     deadlineAt: DateTime.now().add(const Duration(days: 2)),
     timeZone: WorkPartyTimeZone.wib,
@@ -17,7 +21,11 @@ class _Listings implements FundraisingListingRepository {
   );
 
   @override
-  Future<FundraisingListing?> get(String id) async => listing;
+  Future<FundraisingListing?> get(String id) async {
+    reads++;
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return listing;
+  }
 
   @override
   String newId() => _id;
@@ -179,4 +187,112 @@ void main() {
       expect(donations.confirms, [1000]);
     },
   );
+
+  testWidgets('Angka naik saat dibuka, lalu bertambah setelah berdonasi', (
+    tester,
+  ) async {
+    FundraisingListing listing(int total) => FundraisingListing(
+      id: _id,
+      deadlineAt: DateTime.now().add(const Duration(days: 3)),
+      timeZone: WorkPartyTimeZone.wib,
+      targetRupiah: 500000,
+      progress: FundraisingProgress.fromFields({
+        'donatedRupiah': total,
+        'donationCount': 1,
+      }),
+    );
+    final listings = _Listings()..listing = listing(200000);
+    int shown() {
+      final text = tester.widget<Text>(
+        find.descendant(of: find.byType(CountUp), matching: find.byType(Text)),
+      );
+      // Assistive technology never hears the numbers in between.
+      expect(text.semanticsLabel, startsWith('Rp'));
+      return int.parse(text.data!.replaceAll(RegExp('[^0-9]'), ''));
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FundraisingListingDetail(
+            repository: listings,
+            id: _id,
+            donations: _Donations(),
+            uid: _uid,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(shown(), allOf(greaterThan(0), lessThan(200000)));
+    await tester.pumpAndSettle();
+    expect(shown(), 200000);
+
+    listings
+      ..listing = listing(225000)
+      ..delay = const Duration(milliseconds: 100);
+    Future<void> tap(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pump();
+      await tester.tap(find.text(text));
+      await tester.pump();
+    }
+
+    await tap('Rp25rb');
+    await tap('Lanjut simulasi donasi');
+    await tester.pumpAndSettle();
+    await tap('Konfirmasi donasi simulasi');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(shown(), 200000); // The loading bar is on screen now.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    // Continues from the old total instead of starting over.
+    expect(shown(), inInclusiveRange(200000, 225000));
+    expect(find.text('+Rp25.000'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(shown(), 225000);
+  });
+
+  testWidgets('Tanpa animasi, angka akhir langsung tampil', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: CountUp(325000, format: (value) => 'Rp$value'),
+        ),
+      ),
+    );
+    expect(find.text('Rp325000'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('Kembali ke aplikasi memuat ulang total yang basi saja', (
+    tester,
+  ) async {
+    final listings = _Listings();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FundraisingListingDetail(repository: listings, id: _id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(listings.reads, 1);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    // Still fresh, so switching apps briefly costs no extra read.
+    expect(listings.reads, 1);
+  });
 }

@@ -5,6 +5,7 @@ import '../ui/format.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
 import '../sharing/public_card.dart';
+import '../ui/count_up.dart';
 
 class MySimulatedDonations extends StatefulWidget {
   const MySimulatedDonations({
@@ -193,8 +194,9 @@ class _MySimulatedDonationsState extends State<MySimulatedDonations> {
                         : 'Total dari yang sudah dimuat',
                     style: muted,
                   ),
-                  Text(
-                    formatRupiah(total),
+                  CountUp(
+                    total,
+                    format: formatRupiah,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,

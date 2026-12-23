@@ -8,6 +8,7 @@ import '../ui/format.dart';
 import '../ui/components.dart';
 import '../ui/theme.dart';
 import '../sharing/public_card.dart';
+import '../ui/count_up.dart';
 
 class FundraisingListingDetail extends StatefulWidget {
   const FundraisingListingDetail({
@@ -40,15 +41,31 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
   String? _donationMessage;
   final _amount = TextEditingController();
 
+  /// Amount to float over the total once it includes this donation.
+  int? _added;
+  DateTime? _loadedAt;
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshIfStale);
     _load();
     _checkDonation();
   }
 
+  /// Others may have donated while the app was in the background.
+  void _refreshIfStale() {
+    final last = _loadedAt;
+    if (last == null ||
+        DateTime.now().difference(last) >= const Duration(seconds: 30)) {
+      _load();
+    }
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _amount.dispose();
     super.dispose();
   }
@@ -112,7 +129,9 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
           _donationMessage =
               'Donasi simulasi tercatat. Tidak ada pembayaran nyata.';
         });
-        _load();
+        await _load();
+        // Only once the new total is on screen.
+        if (mounted && !_failed) setState(() => _added = amount);
       }
     } catch (_) {
       if (mounted) {
@@ -128,6 +147,7 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
 
   Future<void> _load() async {
     if (_loading) return;
+    _loadedAt = DateTime.now();
     final repository = widget.repository;
     final id = widget.id;
     setState(() {
@@ -188,12 +208,19 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
         if (!_loading && !_failed && listing == null)
           const NoticeBox('Kampanye tidak ditemukan.'),
         if (listing != null) ...[
-          _buildProgress(listing),
+          // Keyed, so the loading bar above cannot restart its animation.
+          KeyedSubtree(
+            key: const ValueKey('campaign-progress'),
+            child: _buildProgress(listing),
+          ),
           NoticeBox(
             'Simulasi; belum ada donasi atau pembayaran. Batas ${listing.deadline}.',
           ),
           if (widget.donations != null && widget.uid != null)
-            _buildDonation(listing),
+            KeyedSubtree(
+              key: const ValueKey('campaign-donation'),
+              child: _buildDonation(listing),
+            ),
         ],
         TextButton(
           onPressed: _loading ? null : _load,
@@ -233,13 +260,29 @@ class _FundraisingListingDetailState extends State<FundraisingListingDetail> {
           children: [
             if (progress != null) ...[
               Text('Tercatat (simulasi)', style: muted),
-              Text(
-                formatRupiah(progress.totalRupiah),
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.5,
-                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                children: [
+                  CountUp(
+                    progress.totalRupiah,
+                    format: formatRupiah,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                  if (_added case final added?)
+                    AddedAmount(
+                      '+${formatRupiah(added)}',
+                      style: TextStyle(
+                        color: palette.primary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
               ),
             ],
             Text(

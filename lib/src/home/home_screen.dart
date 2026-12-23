@@ -14,6 +14,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/theme.dart';
 import '../sharing/public_card.dart';
+import '../ui/count_up.dart';
 
 enum _Kind {
   all('Semua', Icons.tune),
@@ -75,32 +76,48 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _listingsFailed = false;
   bool _campaignsFailed = false;
   Timer? _expiration;
+  DateTime? _refreshedAt;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshIfStale);
     unawaited(_refresh());
+  }
+
+  /// Totals move while the app is in the background.
+  void _refreshIfStale() {
+    final last = _refreshedAt;
+    if (last == null ||
+        DateTime.now().difference(last) >= const Duration(minutes: 1)) {
+      unawaited(_refresh(keep: true));
+    }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _expiration?.cancel();
     _query.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  /// [keep] leaves the current lists on screen until the new ones arrive.
+  Future<void> _refresh({bool keep = false}) async {
     if (_loading || !mounted) return;
+    _refreshedAt = DateTime.now();
     _expiration?.cancel();
     setState(() {
       _loading = true;
       _listingsFailed = false;
       _campaignsFailed = false;
+      _generation++;
+      if (keep) return;
       _listings = [];
       _campaigns = [];
       _enrollments = {};
       _cards = {};
-      _generation++;
     });
     await Future.wait([_loadListings(), _loadCampaigns()]);
     if (!mounted) return;
@@ -507,6 +524,7 @@ class _CampaignRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReresikPalette.of(context);
+    final muted = TextStyle(color: palette.mutedText, fontSize: 13);
     final progress = campaign.progress;
     return Card(
       child: Semantics(
@@ -556,15 +574,18 @@ class _CampaignRow extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 6),
-                      Text(
-                        progress == null
-                            ? 'Progres belum tersedia · ${formatTimeLeft(campaign.deadlineAt)}'
-                            : 'Tercatat ${formatRupiah(progress.totalRupiah)} · ${formatTimeLeft(campaign.deadlineAt)}',
-                        style: TextStyle(
-                          color: palette.mutedText,
-                          fontSize: 13,
+                      if (progress == null)
+                        Text(
+                          'Progres belum tersedia · ${formatTimeLeft(campaign.deadlineAt)}',
+                          style: muted,
+                        )
+                      else
+                        CountUp(
+                          progress.totalRupiah,
+                          format: (total) =>
+                              'Tercatat ${formatRupiah(total)} · ${formatTimeLeft(campaign.deadlineAt)}',
+                          style: muted,
                         ),
-                      ),
                     ],
                   ),
                 ),

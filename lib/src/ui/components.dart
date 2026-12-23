@@ -239,10 +239,17 @@ class ThinProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: LinearProgressIndicator(
-      value: value.clamp(0, 1),
-      minHeight: 6,
-      borderRadius: BorderRadius.circular(3),
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.clamp(0, 1).toDouble()),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, shown, _) => LinearProgressIndicator(
+        value: shown,
+        minHeight: 6,
+        borderRadius: BorderRadius.circular(3),
+      ),
     ),
   );
 }
