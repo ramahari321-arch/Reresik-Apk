@@ -274,11 +274,26 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
     if (_current && _selected == null) await _loadQueue(reset: true);
   }
 
-  bool get _canGoBack => _intent == null && (_selected == null || !_busy);
+  bool get _canGoBack => !_busy || (_intent == null && _selected == null);
+
+  /// Leaves a decision the server never confirmed. If it did arrive, the queue
+  /// no longer lists the report, and the server refuses a second decision.
+  void _abandonDecision() {
+    if (_busy || _intent == null) return;
+    widget.onPendingDecision(null);
+    _backToQueue();
+    _loadQueue(reset: true);
+  }
 
   void _back() {
     if (!_canGoBack) return;
-    _selected == null ? widget.onClose() : _backToQueue();
+    if (_intent != null) {
+      _abandonDecision();
+    } else if (_selected != null) {
+      _backToQueue();
+    } else {
+      widget.onClose();
+    }
   }
 
   @override
@@ -504,11 +519,16 @@ class _AdminCleanupScreenState extends State<AdminCleanupScreen> {
               ? 'Keputusan: Setujui'
               : 'Keputusan: Tolak — ${intent.note}',
         ),
-        if (!_busy)
+        if (!_busy) ...[
           FilledButton(
             onPressed: _decide,
             child: const Text('Coba ulang keputusan'),
           ),
+          TextButton(
+            onPressed: _abandonDecision,
+            child: const Text('Kembali ke antrean'),
+          ),
+        ],
       ];
     }
     if (_confirm) {

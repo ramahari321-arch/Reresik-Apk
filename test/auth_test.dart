@@ -229,6 +229,23 @@ void main() {
     },
   );
 
+  testWidgets('Unconfirmed decision can be left for the queue', (tester) async {
+    final auth = _AdminAuth();
+    final repository = _Reviews();
+    await _startDecision(tester, auth, repository);
+    // Locked only while the request is still running.
+    expect(find.text('Kembali ke antrean'), findsNothing);
+    repository.decision.completeError(StateError('refused'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coba ulang keputusan'), findsOneWidget);
+    final reads = repository.queueReads;
+    await _tap(tester, find.text('Kembali ke antrean'));
+    expect(find.text('Coba ulang keputusan'), findsNothing);
+    expect(find.text('Plastik · Kecil'), findsOneWidget);
+    expect(repository.queueReads, reads + 1);
+    expect(repository.intents, hasLength(1));
+  });
+
   for (final logout in [false, true]) {
     testWidgets(
       '${logout ? 'Same UID relogin' : 'Confirmed claim loss'} clears unresolved decision',

@@ -187,6 +187,16 @@ service cloud.firestore {
       return !note.matches('(?s)(' + space + '.*|.*' + space + ')');
     }
 
+    // Compared per field: browsers write 20.0 back as the integer 20, and map
+    // equality would treat those as different evidence.
+    function sameEvidence(a, b) {
+      let fields = ['photoPath', 'capturedAt', 'submittedAt', 'distanceMeters', 'accuracyMeters'];
+      return a.keys().hasOnly(fields) && a.keys().hasAll(fields)
+        && a.photoPath == b.photoPath && a.capturedAt == b.capturedAt
+        && a.submittedAt == b.submittedAt
+        && a.distanceMeters == b.distanceMeters && a.accuracyMeters == b.accuracyMeters;
+    }
+
     function reviewsCleanup(reportId, attemptId, before, after, receipt) {
       let note = receipt.note;
       return before.uid != request.auth.uid && before.status == 'Menunggu Verifikasi'
@@ -194,8 +204,9 @@ service cloud.firestore {
         && before.cleanupEvidence.photoPath == 'reports/' + before.uid + '/' + reportId
           + '/evidence/' + attemptId + '/after.jpg'
         && after.diff(before).affectedKeys().hasOnly(['status'])
-        && receipt == {'evidence': before.cleanupEvidence, 'decision': receipt.decision,
-          'note': note, 'adminUid': request.auth.uid, 'decidedAt': request.time}
+        && receipt.keys().hasOnly(['evidence', 'decision', 'note', 'adminUid', 'decidedAt'])
+        && receipt.adminUid == request.auth.uid && receipt.decidedAt == request.time
+        && sameEvidence(receipt.evidence, before.cleanupEvidence)
         && note is string && note.toUtf8().size() <= 2000
         && isTrimmedNote(note)
         // Count supplementary characters as two UTF-16 units.
@@ -209,7 +220,7 @@ service cloud.firestore {
       let newId = cleanupAttemptId(after, reportId);
       let prior = get(cleanupReviewPath(reportId, oldId)).data;
       return oldId != newId && !exists(cleanupReviewPath(reportId, newId))
-        && prior.decision == 'rejected' && prior.evidence == before.cleanupEvidence
+        && prior.decision == 'rejected' && sameEvidence(prior.evidence, before.cleanupEvidence)
         && after.cleanupEvidence.capturedAt >= prior.decidedAt;
     }
 
