@@ -26,6 +26,7 @@ import '../sharing/public_card.dart';
 import '../sharing/work_party_enrollment.dart';
 import '../sharing/work_party_listing.dart';
 import 'auth_service.dart';
+import 'reset_email_client.dart';
 import '../report/device_report_gallery.dart';
 
 Uri? photoGatewayUrl(String value) {
@@ -158,7 +159,10 @@ initializeFirebase() async {
       ? null
       : FirebaseWorkPartyEnrollmentRepository(firestore);
   return (
-    auth: FirebaseAuthService(auth),
+    auth: FirebaseAuthService(
+      auth,
+      resetEmail: ResetEmailClient(securePhotoOrigin),
+    ),
     reports: reports,
     listings: listings,
     enrollments: enrollments,

@@ -112,6 +112,8 @@ notepad "$d\photo.env"
 
 Tempel kunci `sb_secret_...` setelah `RERESIK_STORAGE_SECRET_KEY=`, lalu simpan.
 
+- `BREVO_API_KEY` dan `RERESIK_EMAIL_FROM` (pengirim yang sudah diverifikasi di
+  Brevo) opsional. Tanpa keduanya, email reset memakai template bawaan Firebase.
 - `SUPABASE_URL` disediakan otomatis. Nama berawalan `SUPABASE_` ditolak.
 - **Jangan** mengisi `RERESIK_PHOTO_EMULATOR`, `RERESIK_DOCKER_BRIDGE`,
   `FIREBASE_AUTH_EMULATOR_HOST`, atau `FIRESTORE_EMULATOR_HOST`. Gateway menolak

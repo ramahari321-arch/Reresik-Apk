@@ -5,6 +5,7 @@ const suffix = /^[A-Za-z0-9]{20}$/;
 const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const maxBytes = 1024 * 1024;
 const notifyPath = /^(?:\/functions\/v1\/photo|\/photo)?\/v1\/notify$/;
+const resetPath = /^(?:\/functions\/v1\/photo|\/photo)?\/v1\/password-reset$/;
 
 function pathFrom(url) {
   const match = /^(?:\/functions\/v1\/photo|\/photo)?\/v1\/reports\/([^/]+)\/([^/]+)\/(before|after)(?:\/([^/]+))?$/.exec(new URL(url).pathname);
@@ -61,7 +62,7 @@ async function smallText(request, limit) {
 }
 
 /** Storage adapter must provide atomic create-if-absent; never expose public URLs. */
-export function createGateway({ verify, report, review, storage, notify, validPhoto = jpeg, now = Date.now, allowedOrigins = [] }) {
+export function createGateway({ verify, report, review, storage, notify, reset, validPhoto = jpeg, now = Date.now, allowedOrigins = [] }) {
   async function handle(request) {
     let respond = reply;
     try {
@@ -79,6 +80,15 @@ export function createGateway({ verify, report, review, storage, notify, validPh
         for (const [key, value] of Object.entries(cors)) response.headers.set(key, value);
         return response;
       };
+      // The only route without a login: whoever forgot a password has none.
+      if (request.method === 'POST' && reset && resetPath.test(new URL(request.url).pathname)) {
+        const text = await smallText(request, 1024);
+        if (text === null) return respond(413, 'Request too large');
+        let body;
+        try { body = JSON.parse(text); } catch { return respond(400, 'Invalid request'); }
+        const status = await reset(body);
+        return respond(status, status === 204 ? null : 'Email not sent');
+      }
       const notifying = request.method === 'POST' && notify && notifyPath.test(new URL(request.url).pathname);
       if (!notifying && !['GET', 'PUT'].includes(request.method)) return respond(405, 'Method denied');
       const token = /^Bearer ([^\s]+)$/.exec(request.headers.get('Authorization') || '')?.[1];

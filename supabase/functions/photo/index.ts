@@ -5,6 +5,7 @@ import { createFirestoreReaders } from './firestore.mjs';
 import { createGateway } from './gateway.mjs';
 import { createNotify } from './notify.mjs';
 import { cacheAccessToken, createPush } from './push.mjs';
+import { createBrevo, createReset, createResetLimits, createResetLink } from './reset.mjs';
 import { createStorage } from './storage.mjs';
 
 const env = {
@@ -42,9 +43,16 @@ const storage = createStorage({
 const allowedOrigins = (Deno.env.get('RERESIK_WEB_ORIGINS') ?? '')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
 // FCM has no emulator, so push only exists in cloud mode.
-const notify = credentials && createNotify({ ...readers, send: createPush({
-  project: env.FIREBASE_PROJECT_ID,
-  accessToken: cacheAccessToken(() =>
-    cert({ projectId: env.FIREBASE_PROJECT_ID, ...credentials }).getAccessToken()),
-}) });
-Deno.serve(createGateway({ verify: auth.verify, ...readers, storage, notify, allowedOrigins }));
+const project = env.FIREBASE_PROJECT_ID;
+const accessToken = credentials && cacheAccessToken(() =>
+  cert({ projectId: project, ...credentials }).getAccessToken());
+const notify = accessToken && createNotify({ ...readers, send: createPush({ project, accessToken }) });
+// Optional: without these secrets the app keeps using Firebase's own email.
+const brevoKey = Deno.env.get('BREVO_API_KEY');
+const emailFrom = Deno.env.get('RERESIK_EMAIL_FROM');
+const reset = accessToken && brevoKey && emailFrom ? createReset({
+  claim: createResetLimits({ project, accessToken }),
+  link: createResetLink({ project, accessToken, page: 'https://reresik.web.app/akun' }),
+  deliver: createBrevo({ key: brevoKey, from: emailFrom }),
+}) : undefined;
+Deno.serve(createGateway({ verify: auth.verify, ...readers, storage, notify, reset, allowedOrigins }));

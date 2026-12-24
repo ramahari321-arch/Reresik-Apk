@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'reset_email_client.dart';
+
 class ReresikUser {
   const ReresikUser({required this.uid, required this.email, this.name});
 
@@ -53,9 +55,10 @@ class ProfileUpdateFailure implements Exception {
 }
 
 class FirebaseAuthService implements AuthService, AdminAuth {
-  FirebaseAuthService(this._auth);
+  FirebaseAuthService(this._auth, {this._resetEmail});
 
   final FirebaseAuth _auth;
+  final ResetEmailClient? _resetEmail;
 
   @override
   Stream<String?> get tokenUsers =>
@@ -147,6 +150,7 @@ class FirebaseAuthService implements AuthService, AdminAuth {
 
   @override
   Future<void> sendPasswordReset(String email) => _translateErrors(() async {
+    if (await _resetEmail?.send(email) ?? false) return;
     await _auth.setLanguageCode('id');
     try {
       await _auth.sendPasswordResetEmail(email: email);

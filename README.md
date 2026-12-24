@@ -158,12 +158,14 @@ di bucket privat. Mematikan foto menghapus salinannya. Rules diuji dengan
 
 ## Akun
 
-- **Lupa kata sandi?** di halaman Masuk mengirim tautan reset lewat Firebase.
-  Pesannya sama untuk email yang terdaftar maupun tidak.
+- **Lupa kata sandi?** di halaman Masuk meminta gateway (`/v1/password-reset`)
+  mengirim email Reresik lewat Brevo. Batasnya 1 email per 2 menit dan 5 per
+  hari untuk satu alamat, serta 200 per hari untuk semua. Kalau gateway gagal
+  atau belum punya kunci Brevo, email bawaan Firebase yang dikirim. Pesannya sama untuk email yang terdaftar maupun tidak.
 - Tautan email membuka halaman `hosting/akun` (HTML biasa, tanpa SDK). Halaman
   itu juga menangani verifikasi dan pergantian email, karena Firebase memakai
   satu alamat untuk semua email akun. Isi email reset ada di
-  `docs/email-reset.html`; ditempel di Firebase Console.
+  `supabase/functions/photo/reset-email.mjs`.
 - Kata sandi diganti lewat **Profil > Ganti kata sandi**, dengan kata sandi lama.
 - Nama diubah lewat **Profil > Ubah nama**.
 - Peran admin adalah custom claim `admin: true`. Setelah diberikan, menu
