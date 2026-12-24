@@ -20,6 +20,10 @@ abstract interface class AuthService {
 
   Future<void> updateName(String name);
 
+  /// Asks for the current password again, so an unlocked phone is not enough
+  /// to take over the account.
+  Future<void> changePassword({required String current, required String next});
+
   /// Emails a reset link. Succeeds for unknown addresses too, so nobody can
   /// find out here who has an account.
   Future<void> sendPasswordReset(String email);
@@ -31,10 +35,17 @@ abstract interface class AdminAuth {
   Future<bool> hasAdminClaim(String uid, {bool refresh = false});
 }
 
+/// Shortest password accepted when one is created.
+const minimumPasswordLength = 8;
+
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
 
   final String message;
+}
+
+class WrongPasswordFailure extends AuthFailure {
+  const WrongPasswordFailure() : super('Kata sandi lama salah.');
 }
 
 class ProfileUpdateFailure implements Exception {
@@ -108,6 +119,30 @@ class FirebaseAuthService implements AuthService, AdminAuth {
     if (user == null) throw const AuthFailure('Masuk lagi, lalu coba ulang.');
     // userChanges() announces the new name to every page.
     await user.updateDisplayName(name);
+  });
+
+  @override
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) => _translateErrors(() async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthFailure('Masuk lagi, lalu coba ulang.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: current),
+      );
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'invalid-credential' ||
+          error.code == 'wrong-password') {
+        throw const WrongPasswordFailure();
+      }
+      rethrow;
+    }
+    await user.updatePassword(next);
   });
 
   @override

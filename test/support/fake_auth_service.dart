@@ -53,6 +53,19 @@ class FakeAuthService implements AuthService {
     setUser(ReresikUser(uid: _user!.uid, email: _user!.email, name: name));
   }
 
+  String currentPassword = 'kata-sandi-lama';
+  Object? passwordError;
+
+  @override
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    if (passwordError case final error?) throw error;
+    if (current != currentPassword) throw const WrongPasswordFailure();
+    currentPassword = next;
+  }
+
   final resets = <String>[];
   Object? resetError;
 

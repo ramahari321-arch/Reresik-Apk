@@ -177,6 +177,8 @@ void main() {
 
       if (signOut) {
         await _tap(tester, _tab('Profil'));
+        await tester.ensureVisible(find.text('Keluar'));
+        await tester.pump();
         await _tap(tester, find.text('Keluar'));
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
         expect(find.byKey(const ValueKey('my-reports-list')), findsNothing);

@@ -826,6 +826,8 @@ void main() {
     );
     await _tap(tester, _tab('Profil'));
     expect(find.text('user@example.test'), findsOneWidget);
+    await tester.ensureVisible(find.text('Keluar'));
+    await tester.pump();
     await _tap(tester, find.text('Keluar'));
     expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
   });

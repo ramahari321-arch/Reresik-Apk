@@ -497,6 +497,53 @@ void main() {
     expect(find.text('Sinta Dewi'), findsOneWidget);
   });
 
+  testWidgets('Kata sandi diganti dari Profil setelah yang lama cocok', (
+    tester,
+  ) async {
+    final auth = FakeAuthService(
+      const ReresikUser(uid: 'member', email: 'a@example.test', name: 'Sinta'),
+    );
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(MyApp(auth: auth));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Profil'));
+    await _tap(tester, find.text('Ganti kata sandi'));
+    Future<void> submit(String current, String next, String repeat) async {
+      for (final (key, value) in [
+        ('current-password', current),
+        ('new-password', next),
+        ('repeat-password', repeat),
+      ]) {
+        await tester.enterText(find.byKey(ValueKey(key)), value);
+      }
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+    }
+
+    await submit('', 'pendek', 'lain');
+    expect(find.text('Isi kata sandi lama.'), findsOneWidget);
+    expect(find.text('Gunakan minimal 8 karakter.'), findsOneWidget);
+    expect(find.text('Kata sandi belum sama.'), findsOneWidget);
+
+    await submit('kata-sandi-lama', 'kata-sandi-lama', 'kata-sandi-lama');
+    expect(find.text('Harus berbeda dari yang lama.'), findsOneWidget);
+
+    await submit('salah-ketik', 'kata-sandi-baru', 'kata-sandi-baru');
+    expect(find.text('Kata sandi lama salah.'), findsOneWidget);
+    expect(auth.currentPassword, 'kata-sandi-lama');
+
+    auth.passwordError = const AuthFailure('Tidak bisa terhubung. Coba lagi.');
+    await submit('kata-sandi-lama', 'kata-sandi-baru', 'kata-sandi-baru');
+    expect(find.text('Tidak bisa terhubung. Coba lagi.'), findsOneWidget);
+
+    auth.passwordError = null;
+    await submit('kata-sandi-lama', 'kata-sandi-baru', 'kata-sandi-baru');
+    expect(auth.currentPassword, 'kata-sandi-baru');
+    expect(find.text('Kata sandi sudah diganti.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-password')), findsNothing);
+    expect(find.text('Salin kode akun'), findsOneWidget);
+  });
+
   testWidgets('Lupa kata sandi mengirim tautan tanpa membocorkan akun', (
     tester,
   ) async {

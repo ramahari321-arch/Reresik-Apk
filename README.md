@@ -160,6 +160,11 @@ di bucket privat. Mematikan foto menghapus salinannya. Rules diuji dengan
 
 - **Lupa kata sandi?** di halaman Masuk mengirim tautan reset lewat Firebase.
   Pesannya sama untuk email yang terdaftar maupun tidak.
+- Tautan email membuka halaman `hosting/akun` (HTML biasa, tanpa SDK). Halaman
+  itu juga menangani verifikasi dan pergantian email, karena Firebase memakai
+  satu alamat untuk semua email akun. Isi email reset ada di
+  `docs/email-reset.html`; ditempel di Firebase Console.
+- Kata sandi diganti lewat **Profil > Ganti kata sandi**, dengan kata sandi lama.
 - Nama diubah lewat **Profil > Ubah nama**.
 - Peran admin adalah custom claim `admin: true`. Setelah diberikan, menu
   **Admin** muncul saat Profil dibuka, tanpa login ulang.

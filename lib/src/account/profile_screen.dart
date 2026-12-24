@@ -60,6 +60,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     builder: (_) => _RenameDialog(auth: widget.auth, name: widget.user.name),
   );
 
+  Future<void> _changePassword() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _PasswordDialog(auth: widget.auth),
+    );
+    if (changed != true || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Kata sandi sudah diganti.')));
+  }
+
   Future<void> _copyAccountCode() async {
     var message = 'Kode akun disalin.';
     try {
@@ -132,6 +143,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.badge_outlined,
                 title: 'Ubah nama',
                 onTap: _busy ? null : _rename,
+              ),
+              Divider(height: 1, color: palette.cardBorder),
+              SettingRow(
+                icon: Icons.lock_outline,
+                title: 'Ganti kata sandi',
+                onTap: _busy ? null : _changePassword,
               ),
               Divider(height: 1, color: palette.cardBorder),
               SettingRow(
@@ -270,6 +287,161 @@ class _RenameDialogState extends State<_RenameDialog> {
           ),
           if (_busy)
             const LinearProgressIndicator(semanticsLabel: 'Menyimpan nama'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _busy ? null : _save,
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
+}
+
+/// Pops `true` once the password has changed.
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.auth});
+
+  final AuthService auth;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _repeat = TextEditingController();
+  bool _hidden = true;
+  bool _busy = false;
+  String? _currentError;
+  String? _nextError;
+  String? _repeatError;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _repeat.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final current = _current.text;
+    final next = _next.text;
+    setState(() {
+      _error = null;
+      _currentError = current.isEmpty ? 'Isi kata sandi lama.' : null;
+      _nextError = next.length < minimumPasswordLength
+          ? 'Gunakan minimal $minimumPasswordLength karakter.'
+          : next == current
+          ? 'Harus berbeda dari yang lama.'
+          : null;
+      _repeatError = _repeat.text == next ? null : 'Kata sandi belum sama.';
+      _busy =
+          _currentError == null && _nextError == null && _repeatError == null;
+    });
+    if (!_busy) return;
+    try {
+      await widget.auth.changePassword(current: current, next: next);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        switch (error) {
+          case WrongPasswordFailure():
+            _currentError = error.message;
+          case AuthFailure():
+            _error = error.message;
+          default:
+            _error = 'Kata sandi belum diganti. Coba lagi.';
+        }
+      });
+    }
+  }
+
+  Widget _field(
+    String key,
+    String label,
+    TextEditingController controller,
+    String? error, {
+    bool isNew = true,
+    bool last = false,
+  }) => TextField(
+    key: ValueKey(key),
+    controller: controller,
+    enabled: !_busy,
+    autofocus: !isNew,
+    obscureText: _hidden,
+    autocorrect: false,
+    enableSuggestions: false,
+    autofillHints: [isNew ? AutofillHints.newPassword : AutofillHints.password],
+    textInputAction: last ? TextInputAction.done : TextInputAction.next,
+    decoration: InputDecoration(
+      labelText: label,
+      errorText: error,
+      errorMaxLines: 3,
+    ),
+    onSubmitted: last ? (_) => _save() : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ganti kata sandi'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          // Room for the floating label of the first field.
+          const SizedBox.shrink(),
+          _field(
+            'current-password',
+            'Kata sandi lama',
+            _current,
+            _currentError,
+            isNew: false,
+          ),
+          _field('new-password', 'Kata sandi baru', _next, _nextError),
+          _field(
+            'repeat-password',
+            'Ulangi kata sandi baru',
+            _repeat,
+            _repeatError,
+            last: true,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _hidden = !_hidden),
+              child: Text(
+                _hidden ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
+              ),
+            ),
+          ),
+          if (_error case final error?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (_busy)
+            const LinearProgressIndicator(
+              semanticsLabel: 'Mengganti kata sandi',
+            ),
         ],
       ),
     ),

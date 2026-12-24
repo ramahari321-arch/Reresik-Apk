@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Akun Reresik</title>
+<link rel="icon" href="/akun/logo.png">
+<link rel="stylesheet" href="/akun/akun.css">
+</head>
+<body>
+<header>
+  <p class="brand"><img src="/akun/logo.png" alt="" width="36" height="36">Reresik</p>
+  <p class="tagline">Aksi kecilmu, perubahan besar untuk lingkungan.</p>
+</header>
+<main>
+  <section id="message" aria-live="polite">
+    <h1 id="message-title" tabindex="-1">Memeriksa tautan…</h1>
+    <p id="message-text">Tunggu sebentar.</p>
+    <button id="message-action" type="button" hidden></button>
+    <noscript>Aktifkan JavaScript di browser untuk melanjutkan.</noscript>
+  </section>
+
+  <form id="reset" hidden novalidate>
+    <h1 id="reset-title" tabindex="-1">Buat kata sandi baru</h1>
+    <p>Untuk akun <strong id="account"></strong></p>
+    <input id="username" type="email" autocomplete="username" readonly hidden>
+
+    <label for="password">Kata sandi baru</label>
+    <div class="field">
+      <input id="password" type="password" autocomplete="new-password" placeholder="Minimal 8 karakter" aria-describedby="password-error">
+      <button id="reveal" type="button" aria-pressed="false">Lihat</button>
+    </div>
+    <p class="error" id="password-error" role="alert"></p>
+
+    <label for="repeat">Ulangi kata sandi</label>
+    <div class="field">
+      <input id="repeat" type="password" autocomplete="new-password" placeholder="Ketik sekali lagi" aria-describedby="repeat-error">
+    </div>
+    <p class="error" id="repeat-error" role="alert"></p>
+
+    <button id="save" type="submit">Simpan kata sandi</button>
+    <p class="error" id="form-error" role="alert"></p>
+  </form>
+</main>
+<footer>Reresik · Bersih bersama, mulai dari kita.</footer>
+<script src="/akun/akun.js"></script>
+</body>
+</html>

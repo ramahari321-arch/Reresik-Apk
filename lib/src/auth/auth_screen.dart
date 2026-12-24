@@ -223,8 +223,8 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
             validator: (value) {
               if (value == null || value.isEmpty) return 'Isi kata sandi.';
-              if (_registering && value.length < 8) {
-                return 'Gunakan minimal 8 karakter.';
+              if (_registering && value.length < minimumPasswordLength) {
+                return 'Gunakan minimal $minimumPasswordLength karakter.';
               }
               return null;
             },

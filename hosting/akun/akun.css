@@ -1,0 +1,69 @@
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(/akun/inter-regular.woff) format("woff"); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(/akun/inter-semibold.woff) format("woff"); }
+@font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(/akun/inter-bold.woff) format("woff"); }
+
+/* Same palette as lib/src/ui/theme.dart. */
+:root {
+  --primary: #217006; --on-primary: #fff; --card: #fff; --outline: #dce3d6;
+  --field: #f1f4ee; --text: #18241f; --muted: #5f6b65; --error: #9b2c2c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #9ccc6a; --on-primary: #10210a; --card: #18241f; --outline: #3d564f;
+    --field: #142019; --text: #e6efe9; --muted: #a7b4ae; --error: #f4b4b0;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  background: var(--card); color: var(--text);
+  font: 400 16px/1.5 Inter, system-ui, sans-serif;
+}
+header {
+  height: 260px; padding: 20px 24px 48px; color: #fff;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(#0c1a1080, #0c1a1033 45%, #0c1a10d9),
+    #0c1a10 url(/akun/kerja-bakti.jpg) center / cover;
+}
+header p { margin: 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+.brand img { border-radius: 10px; }
+.tagline { max-width: 420px; font-weight: 700; font-size: 26px; line-height: 1.15; letter-spacing: -.5px; }
+main {
+  flex: 1; width: 100%; max-width: 480px; margin: -24px auto 0; padding: 28px 24px;
+  background: var(--card); border-radius: 28px 28px 0 0;
+}
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; letter-spacing: -.3px; }
+main p { margin: 0 0 20px; color: var(--muted); }
+strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; }
+.field { position: relative; }
+.field input {
+  width: 100%; min-height: 52px; padding: 12px 76px 12px 16px;
+  border: 1px solid var(--outline); border-radius: 14px;
+  background: var(--field); color: var(--text); font: inherit;
+}
+.field input::placeholder { color: var(--muted); opacity: 1; }
+.field input[aria-invalid=true] { border-color: var(--error); }
+main .error { min-height: 20px; margin: 4px 0 12px; font-size: 14px; color: var(--error); }
+button {
+  width: 100%; min-height: 52px; padding: 0 24px; border: 0; border-radius: 16px;
+  background: var(--primary); color: var(--on-primary); font: 600 16px Inter, system-ui, sans-serif; cursor: pointer;
+}
+button:disabled { opacity: .6; cursor: default; }
+.field button {
+  position: absolute; right: 4px; top: 4px; width: auto; min-height: 44px; padding: 0 12px;
+  background: none; color: var(--primary); font-size: 14px;
+}
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Focused by the script for screen readers, not reachable by keyboard. */
+h1:focus-visible { outline: none; }
+footer { padding: 16px 24px 24px; text-align: center; font-size: 12px; color: var(--muted); }
+
+@media (min-width: 700px) {
+  header { align-items: center; text-align: center; }
+  main { flex: none; border: 1px solid var(--outline); border-radius: 28px; }
+  footer { margin-top: auto; }
+}
