@@ -50,3 +50,6 @@ app.*.map.json
 # Local Firebase options
 firebase.local.json
 photo_service/node_modules/
+
+# Firebase Hosting upload cache
+.firebase/
