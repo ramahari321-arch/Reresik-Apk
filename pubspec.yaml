@@ -80,6 +80,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/photos/
+    - assets/brand/
   fonts:
     - family: Inter
       fonts:

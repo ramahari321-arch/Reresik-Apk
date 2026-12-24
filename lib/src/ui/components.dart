@@ -731,7 +731,7 @@ class EmptyState extends StatelessWidget {
   );
 }
 
-/// Leaf mark and name, for use on photos.
+/// Logo and name, for use on photos.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key});
 
@@ -741,11 +741,12 @@ class BrandMark extends StatelessWidget {
       Container(
         width: 36,
         height: 36,
+        padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: const Color(0x40FFFFFF),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Icon(Icons.eco_outlined, size: 20, color: Colors.white),
+        child: Image.asset('assets/brand/logo.png', excludeFromSemantics: true),
       ),
       const SizedBox(width: 10),
       const Flexible(

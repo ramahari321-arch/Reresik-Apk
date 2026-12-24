@@ -3,7 +3,7 @@
     "short_name": "Reresik",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#217006",
+    "background_color": "#FFFFFF",
     "theme_color": "#217006",
     "description": "Laporkan sampah dan bersihkan bareng warga.",
     "orientation": "portrait-primary",

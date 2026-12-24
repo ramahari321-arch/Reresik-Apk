@@ -363,10 +363,12 @@ class _SamplePush extends StatelessWidget {
                   color: palette.primary,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.eco_outlined,
-                  size: 20,
+                padding: const EdgeInsets.all(9),
+                // Same silhouette as the status bar icon.
+                child: Image.asset(
+                  'assets/brand/logo.png',
                   color: palette.onPrimary,
+                  excludeFromSemantics: true,
                 ),
               ),
               const SizedBox(width: 12),
